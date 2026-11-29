@@ -80,6 +80,9 @@ POLISH = {
     'Skipped – not fixed by epubQTools:':
     'Pominięte – niepoprawione przez epubQTools:',
     'Ready to send (%d): %s': 'Gotowe do wysłania (%d): %s',
+    'Books: %d': 'Książki: %d',
+    'Books: %d (skipped: %d)': 'Książki: %d (pominięte: %d)',
+    'Show the books and how to send them': 'Pokaż książki i jak je wysłać',
     'Skipped – not fixed by epubQTools (%d): %s':
     'Pominięte – niepoprawione przez epubQTools (%d): %s',
     'Click the button for choosing files on the page – the books are added '

@@ -23,8 +23,9 @@ import os
 import re
 import shutil
 
-from qt.core import (QApplication, QHBoxLayout, QIcon, QLabel, QPushButton,
-                     Qt, QTimer, QUrl, QVBoxLayout, QWidget)
+from qt.core import (QApplication, QHBoxLayout, QIcon, QLabel, QPainter,
+                     QPalette, QPointF, QPolygonF, QPushButton, QSize, Qt,
+                     QTimer, QToolButton, QUrl, QVBoxLayout, QWidget)
 
 from calibre.constants import config_dir
 from calibre.gui2 import open_local_file, open_url
@@ -42,6 +43,37 @@ except ImportError:
 PROFILE_DIR = os.path.join(config_dir, 'plugins', 'epubQTools Send to Kindle')
 
 _profile = None
+
+
+class BooksButton(QToolButton):
+    """A button with the book icon and the text, and a large arrow on the
+    right drawn by itself (a button has only one icon): pointing down, or up
+    when the details are shown. The arrow has the color of the text, so it
+    is seen also in a dark theme."""
+    ARROW = 16          # width of the arrow
+    GAP = 8             # between the text and the arrow
+
+    def sizeHint(self):
+        size = QToolButton.sizeHint(self)
+        return QSize(size.width() + self.GAP + self.ARROW, size.height())
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, event):
+        QToolButton.paintEvent(self, event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self.palette().color(QPalette.ColorRole.ButtonText))
+        x = self.width() - self.GAP - self.ARROW + 2
+        y = self.height() / 2
+        if self.isChecked():
+            points = [(x, y + 3), (x + 12, y + 3), (x + 6, y - 3)]
+        else:
+            points = [(x, y - 3), (x + 12, y - 3), (x + 6, y + 3)]
+        painter.drawPolygon(QPolygonF([QPointF(*p) for p in points]))
+        painter.end()
 
 
 def has_browser():
@@ -142,33 +174,56 @@ if QWebEngineView is not None:
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(0)
 
+            # one bar: the address with the lock, the books (a button that
+            # shows the details below) and the two buttons
             bar = QHBoxLayout()
-            bar.setContentsMargins(10, 8, 10, 0)
+            bar.setContentsMargins(10, 6, 10, 6)
             self.lock = QLabel(self)
             bar.addWidget(self.lock)
             self.address = QLabel(self)
             self.address.setTextInteractionFlags(
                 Qt.TextInteractionFlag.TextSelectableByMouse)
-            bar.addWidget(self.address, 1)
-            button = QPushButton(tr('Send via my browser…'), self)
+            bar.addWidget(self.address)
+            bar.addSpacing(16)
+            self.books_button = BooksButton(self)
+            self.books_button.setIcon(QIcon.ic('book.png'))
+            self.books_button.setIconSize(QSize(20, 20))
+            self.books_button.setToolButtonStyle(
+                Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.books_button.setCheckable(True)
+            self.books_button.setToolTip(tr(
+                'Show the books and how to send them'))
+            self.books_button.toggled.connect(self.show_details)
+            self.books_button.hide()
+            bar.addWidget(self.books_button)
+            bar.addStretch(1)
+            button = QPushButton(QIcon.ic('external-link.png'),
+                                 tr('Send via my browser…'), self)
             button.setToolTip(tr(
                 'For sending without logging in here: opens the page in your '
                 'web browser and the folder with the books next to it – drag '
                 'the books to the page.'))
             button.clicked.connect(self.open_in_my_browser)
             bar.addWidget(button)
-            button = QPushButton(tr('Forget the saved login'), self)
+            bar.addSpacing(8)
+            button = QPushButton(QIcon.ic('edit-clear.png'),
+                                 tr('Forget the saved login'), self)
             button.setToolTip(tr(
                 'Removes the Amazon login remembered on this computer.'))
             button.clicked.connect(self.forget_login)
             bar.addWidget(button)
             layout.addLayout(bar)
 
+            # details under the bar, hidden until the books button is
+            # clicked (or a notice is shown)
             self.info = QLabel(self)
             self.info.setWordWrap(True)
             self.info.setTextInteractionFlags(
                 Qt.TextInteractionFlag.TextSelectableByMouse)
-            self.info.setContentsMargins(10, 8, 10, 8)
+            self.info.setContentsMargins(10, 6, 10, 8)
+            self.info.setAutoFillBackground(True)
+            self.info.setBackgroundRole(QPalette.ColorRole.AlternateBase)
+            self.info.hide()
             layout.addWidget(self.info)
             self.view = QWebEngineView(self)
             self.page = Page(self.view)
@@ -178,6 +233,7 @@ if QWebEngineView is not None:
             self.page.loadFinished.connect(self.show_address)
             layout.addWidget(self.view, 1)
             self.books_lines = []
+            self.books_count = (0, 0)
             self.notice = ''
             self.resize(1100, 850)
             self.load(url)
@@ -207,16 +263,33 @@ if QWebEngineView is not None:
                     'here') % host)
             self.lock.setPixmap(QIcon.ic(icon).pixmap(20, 20))
             self.secure = icon == 'drm-locked.png'
+            self.address.setToolTip(self.safety_text())
+            self.lock.setToolTip(self.safety_text())
+
+        def safety_text(self):
+            return (tr('You log in directly on the Amazon page. The plugin '
+                       'does not read your password and sends nothing by '
+                       'itself – its code is open.') + ' ' +
+                    tr('Prefer not to log in here? Use “Send via my '
+                       'browser…”.'))
+
+        def show_details(self, shown):
+            self.info.setVisible(shown)
+            self.show_books_button()
+
+        def show_books_button(self):
+            n, skipped = self.books_count
+            text = (tr('Books: %d (skipped: %d)') % (n, skipped) if skipped
+                    else tr('Books: %d') % n)
+            self.books_button.setText(text)
+            self.books_button.updateGeometry()
 
         def show_info(self):
-            lines = [tr('You log in directly on the Amazon page. The plugin '
-                        'does not read your password and sends nothing by '
-                        'itself – its code is open.') + ' ' +
-                     tr('Prefer not to log in here? Use “Send via my '
-                        'browser…”.')]
-            lines += self.books_lines
+            lines = self.books_lines + [self.safety_text()]
             if self.notice:
                 lines += ['', self.notice]
+                # a notice after a button is seen at once
+                self.books_button.setChecked(True)
             self.info.setText('\n'.join(lines))
 
         def set_books(self, work_dir, paths, skipped):
@@ -234,6 +307,9 @@ if QWebEngineView is not None:
                             'page – the books are added by themselves – '
                             'and then the button for sending.'))
             self.books_lines = lines
+            self.books_count = (len(paths), len(skipped))
+            self.books_button.show()
+            self.show_books_button()
             self.notice = ''
             self.show_info()
 
