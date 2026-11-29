@@ -1311,6 +1311,45 @@ def find_xhtml_files(rootepubdir, opftree):
     return xhtml_files, xhtml_file_paths
 
 
+# letter-spaced words written with spaces, e.g. "t o  j e s t": letters
+# apart by one space, words by two or more; at least two such words in a row
+# (a new line in the source is not taken as a gap between words: it may also
+# fall between two letters of a word); one-letter words ("w  l a s") belong
+# to them too, but some word has more letters and all have at least four,
+# so that "i  w domu" in ordinary text is not taken for letter-spaced words
+_SPACED_LETTER = r'[^\W\d_]'
+_SPACED_WORD = _SPACED_LETTER + r'(?:\s' + _SPACED_LETTER + r')*'
+_SPACED_WORDS_GAP = r'[^\S\r\n\t]{2,}'
+SPACED_WORDS = re.compile(r'(?<![^\W_])' + _SPACED_WORD + r'(?:'
+                          + _SPACED_WORDS_GAP + _SPACED_WORD
+                          + r')+(?![^\W_])')
+SPACED_WORDS_GAP = re.compile(_SPACED_WORDS_GAP)
+SINGLE_LETTER_GAP = re.compile(r'(?<=\s\w)\s+|(?<=^\w)\s+')
+
+
+def are_spaced_words(text):
+    words = [re.sub(r'\s', '', w) for w in SPACED_WORDS_GAP.split(text)]
+    return (max(len(w) for w in words) >= 2
+            and sum(len(w) for w in words) >= 4)
+
+
+def keep_single_letters_with_next_word(text):
+    """A non-breaking space after a single letter (a Polish conjunction).
+
+    The gap between two letter-spaced words ("t o  j e s t") stays a gap
+    between words: a non-breaking space and a space, so the words do not
+    run together ("t o j e s t") and the line can break between them.
+    """
+    word_gaps = set()
+    for m in SPACED_WORDS.finditer(text):
+        if not are_spaced_words(m.group(0)):
+            continue
+        for g in SPACED_WORDS_GAP.finditer(m.group(0)):
+            word_gaps.add((m.start() + g.start(), m.start() + g.end()))
+    return SINGLE_LETTER_GAP.sub(
+        lambda g: '\u00A0 ' if g.span() in word_gaps else '\u00A0', text)
+
+
 def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                                    dont_hyph_headers, skip_hyph,
                                    book_lang=MY_LANGUAGE):
@@ -1320,10 +1359,9 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
     def fix_hanging_single_conjunctions_and_place_back(tel, txt):
         newt = txt
         if is_pl:
-            newt = re.sub(r'(?<=\s\w)\s+', '\u00A0', newt)
-            # fix when paragraph starts with single letter (aesthetic
+            # also when paragraph starts with single letter (aesthetic
             # reasons only)
-            newt = re.sub(r'(?<=^\w)\s+', '\u00A0', newt)
+            newt = keep_single_letters_with_next_word(newt)
         if tel.is_text:
             parent.text = newt
         elif tel.is_tail:
