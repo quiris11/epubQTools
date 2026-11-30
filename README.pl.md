@@ -15,6 +15,9 @@ wszystkim na czytnikach Kindle (Send to Kindle).
 * sprawia, że przypisy otwierają się na Kindle w okienku
 * dzieli wyrazy w języku książki (zob. niżej)
 * dodaje przybliżone numery stron do książek, które ich nie mają
+* w polskich książkach nie zostawia pojedynczych liter (np. „w”, „i”, „z”) na
+  końcu linii – przenosi je razem z następnym wyrazem; w tekście rozstrzelonym
+  (np. „t o   j e s t”) wyrazy się przy tym nie zlewają
 * usuwa teksty i strony dodawane przez niektóre księgarnie (ukryte napisy,
   strony o zbiórkach i wsparciu)
 * sprawia, że czytnik może odczytać wbudowane fonty (odszyfrowuje zaciemnione
@@ -108,6 +111,9 @@ Zaznacz książki i kliknij **epubQTools**. Strzałka obok przycisku otwiera men
   poprawionego EPUB.
 * **Przywróć oryginał** – przywraca oryginalny EPUB. W calibre starszym niż 8
   kopia oryginału zostaje w plikach danych.
+* **Przekaż do Send to Kindle…** – otwiera stronę Send to Kindle Amazona
+  z poprawionymi książkami gotowymi do wysłania (zob.
+  [Przekazywanie do Send to Kindle](#przekazywanie-do-send-to-kindle)).
 * **Ustawienia…** – co zmieniać w książkach (niżej).
 
 W czasie poprawiania można dalej korzystać z calibre. Na koniec okienko pokazuje
@@ -127,6 +133,76 @@ wejściu na jego strony), nic o Twoich książkach. Bez internetu nic się nie
 pokazuje, a przy następnym uruchomieniu calibre wtyczka spróbuje znowu. Można to
 wyłączyć w ustawieniach.
 
+### Przekazywanie do Send to Kindle
+**Przekaż do Send to Kindle…** otwiera okno ze stroną Send to Kindle Amazona
+(amazon.com albo inna strona Amazona wybrana w ustawieniach). Przekazywane są
+tylko zaznaczone książki poprawione przez epubQTools, jako EPUB; pozostałe są
+pomijane. Przycisk **Książki** u góry okna pokazuje, ile książek jest gotowych
+(np. „Książki: 3”); po jego kliknięciu pokazują się ich tytuły, pominięte
+książki i krótka instrukcja. Pliki mają w nazwie sam tytuł książki, bez autora.
+
+1. Zaloguj się do Amazona w tym oknie. calibre to zapamiętuje, więc następnym
+   razem jesteś już zalogowany.
+2. Kliknij na stronie przycisk wybierania plików. Okienko wybierania plików się
+   nie otwiera – książki dodają się same.
+3. Kliknij na stronie przycisk wysyłania.
+
+Kopie książek są usuwane po zamknięciu okna. Jeśli calibre nie ma wbudowanej przeglądarki (niektóre pakiety calibre
+w Linuksie), strona otwiera się w Twojej przeglądarce, a obok folder
+z książkami; przeciągnij książki na stronę. Ten folder jest usuwany po
+zamknięciu calibre.
+
+#### Czy to bezpieczne?
+* **Hasło trafia tylko do Amazona.** W oknie jest zwykła strona Amazona,
+  połączona tak samo bezpiecznie jak w przeglądarce. Wtyczka nie czyta hasła
+  ani niczego, co wpisujesz na stronie, i sama niczego nie wysyła – wysyłasz Ty,
+  przyciskiem na stronie. Kod wtyczki jest otwarty, więc każdy może to
+  sprawdzić.
+* **Widać, gdzie jesteś.** U góry okna zawsze jest adres strony. Kłódka
+  i napis „Bezpieczne połączenie” oznaczają bezpieczne połączenie ze stroną
+  Amazona. W innym wypadku adres jest czerwony, z ostrzeżeniem – wtedy się nie
+  loguj.
+* **Tylko strony Amazona.** Linki prowadzące poza Amazona otwierają się w Twojej
+  przeglądarce, nie w tym oknie. Książki dostaje tylko strona Amazona.
+* **Wyślij przez moją przeglądarkę…** – dla tych, którzy nie chcą logować się
+  w tym oknie: otwiera stronę Send to Kindle w Twojej przeglądarce, a obok
+  folder z książkami; przeciągnij książki na stronę. Folder jest usuwany po
+  zamknięciu calibre.
+* **Usuń zapamiętane logowanie** – okno zapamiętuje logowanie do Amazona, żeby
+  następnym razem nie trzeba było logować się od nowa; ten przycisk usuwa je
+  z komputera. Logowanie jest zapisane w folderze konfiguracji calibre,
+  w podfolderze `plugins/epubQTools Send to Kindle` (folder konfiguracji calibre to zwykle
+  `~/.config/calibre` w Linuksie, `%APPDATA%\calibre` w Windows,
+  `~/Library/Preferences/calibre` w macOS). Kto ma dostęp do tego folderu, na
+  przykład przez kopię zapasową albo synchronizację, może z tego logowania
+  skorzystać. Jeśli to Cię niepokoi, po wysłaniu kliknij
+  **Usuń zapamiętane logowanie**.
+
+#### Albo e-mailem z calibre
+Poprawione książki można też wysłać wbudowaną w calibre wysyłką e-mailem, na
+adres Send to Kindle Twojego czytnika (kończy się na `@kindle.com`) – bez
+logowania do Amazona w calibre. Poprawiony EPUB zastępuje w bibliotece
+oryginał, więc wysyłana jest poprawiona książka.
+
+1. W calibre: **Ustawienia → Udostępnianie książek poprzez email**. Ustaw
+   wysyłanie poczty (calibre podpowiada ustawienia popularnych skrzynek), dodaj
+   adres Kindle'a i w kolumnie **Formaty** wpisz `EPUB` – inaczej calibre może
+   wysłać inny format książki albo zamienić ją na inny.
+2. Na koncie Amazona dodaj adres, z którego calibre wysyła pocztę, do
+   zatwierdzonych adresów dokumentów osobistych (*Zarządzaj zawartością
+   i urządzeniami → Preferencje → Ustawienia dokumentów osobistych*).
+3. Zaznacz książki i kliknij **Połącz/udostępnij → Prześlij mailem do …**.
+
+Każda książka idzie osobnym e-mailem. Przy Gmailu, Outlooku i GMX calibre
+czeka około 5 minut przed każdym kolejnym e-mailem, żeby poczta nie uznała go
+za spam, więc 10 książek wysyła się około 45 minut. Tę przerwę zmienia
+ustawienie `public_smtp_relay_delay` w **Ustawienia → Parametry**.
+
+**Uwaga:** calibre zapisuje hasło do poczty w swoim folderze konfiguracji
+(plik `smtp.py`) bez szyfrowania – kto ma dostęp do tego folderu, odczyta je.
+Najlepiej załóż do tego osobną skrzynkę, używaną tylko do wysyłania książek
+na Kindle'a, a nie swoją główną pocztę.
+
 ### Ustawienia
 | Ustawienie | Domyślnie | Co robi |
 |---|---|---|
@@ -138,10 +214,12 @@ wyłączyć w ustawieniach.
 | Margines lewy i prawy | nie | Dodaje z lewej i prawej strony margines podanej szerokości (w pikselach). Działa tylko z „Dołącz reset CSS”. |
 | Usuń wbudowane fonty | nie | Usuwa fonty książki; czytnik używa własnego fontu. |
 | Dodaj przybliżoną listę stron (w książkach bez niej) | tak | Dodaje numery stron (jedna strona = mniej więcej tyle samo tekstu), więc czytnik może pokazywać numery stron. Książki z własną listą stron nie są zmieniane. |
-| Sprawdzaj nową wersję wtyczki na GitHubie (raz dziennie) | tak | Zob. [Nowe wersje](#nowe-wersje). Wyłączone: wtyczka nie łączy się z internetem. |
+| Liczba stron z opisu LubimyCzytać | nie | Gdy opis książki ma liczbę stron książki papierowej dopisaną przez wtyczkę pobierania danych [LubimyCzytać](https://lubimyczytac.pl) (jej opcja *Number of pages*: „Książka ma 152 strony.” albo „Liczba stron w książce: 152”), lista stron ma dokładnie tyle stron; tę liczbę pokazują kolumna *Strony* w calibre i czytnik. Strony nadal są przybliżone, tylko ich liczba zgadza się z książką papierową. Gdy liczba nie pasuje do tekstu (np. dotyczy innego wydania), dodawane są zwykłe strony. Działa tylko z listą stron. |
+| Strona Amazona | amazon.com | Strona Amazona Twojego konta, na której **Przekaż do Send to Kindle…** otwiera stronę Send to Kindle. |
+| Sprawdzaj nową wersję wtyczki na GitHubie (raz dziennie) | tak | Zob. [Nowe wersje](#nowe-wersje). Wyłączone: wtyczka nie pyta GitHuba. |
 
 **Przywróć domyślne** w okienku ustawień przywraca wartości z tabeli, oprócz
-sprawdzania nowych wersji.
+strony Amazona i sprawdzania nowych wersji.
 
 ## Wiersz poleceń (terminal)
 
@@ -149,7 +227,7 @@ sprawdzania nowych wersji.
 1. Zainstaluj Pythona 3 (https://www.python.org).
 2. Pobierz „Source code (zip)” z
    [najnowszego wydania](https://github.com/quiris11/epubQTools/releases/latest)
-   i rozpakuj go, np. do katalogu `epubQTools-1.1`.
+   i rozpakuj go, np. do katalogu `epubQTools-1.2`.
 3. Zainstaluj potrzebne biblioteki (w Windows zamiast `python3` wpisuj `py`, tu
    i niżej):
    ```
@@ -159,9 +237,9 @@ sprawdzania nowych wersji.
 ### Używanie
 Na końcu polecenia podajesz katalog z książkami (razem z podkatalogami):
 ```
-python3 epubQTools-1.1 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
-python3 epubQTools-1.1 -i -e ~/Książki   # wybierz z listy, które książki poprawić
-python3 epubQTools-1.1 -q ~/Książki      # sprawdź książki i wypisz ich problemy
+python3 epubQTools-1.2 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
+python3 epubQTools-1.2 -i -e ~/Książki   # wybierz z listy, które książki poprawić
+python3 epubQTools-1.2 -q ~/Książki      # sprawdź książki i wypisz ich problemy
 ```
 Książki już poprawione są pomijane (`-f` poprawia je ponownie).
 
@@ -223,6 +301,11 @@ w [ustawieniach wtyczki](#ustawienia).
 | `-d` | Z `-k`: mniejsze pliki MOBI, ale wolniejsza zamiana. |
 | `-V` | Pokazuje wersję epubQTools. |
 | `-h` | Pokazuje krótko wszystkie opcje (po angielsku). |
+
+W terminalu komunikaty mają kolory: czerwone to błędy, żółte – ostrzeżenia,
+szare – ostrzeżenia o stylach (jest ich zwykle dużo i są mniej ważne, więc nie
+zasłaniają pozostałych), zielone – to, co się udało. Plik z `-l` jest bez
+kolorów. Kolory wyłącza zmienna środowiskowa `NO_COLOR`.
 
 ### Dodatkowe narzędzia (nieobowiązkowe)
 * **EpubCheck** (`-p`) – oficjalny program do sprawdzania EPUB, wymaga Javy.

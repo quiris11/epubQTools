@@ -15,6 +15,9 @@ readers (Send to Kindle).
 * makes notes open in a pop-up window on Kindle
 * hyphenates words in the language of the book (see below)
 * adds approximate page numbers to books which have none
+* in Polish books does not leave single letters (e.g. "w", "i", "z") at the end
+  of a line - they go with the next word; in letter-spaced text (e.g.
+  "t o   j e s t") the words do not run together
 * removes texts and pages added by some shops (hidden texts, fundraising and
   support pages)
 * makes embedded fonts readable for readers (decrypts obfuscated fonts)
@@ -104,6 +107,9 @@ Select books and click **epubQTools**. The arrow next to the button opens a menu
   EPUB.
 * **Restore the original** - brings the original EPUB back. In calibre older
   than 8 the copy of the original stays in the data files.
+* **Pass to Send to Kindle…** - opens the Send to Kindle page of Amazon with
+  the fixed books ready to send (see
+  [Passing to Send to Kindle](#passing-to-send-to-kindle)).
 * **Settings…** - what to change in the books (below).
 
 You can keep using calibre while the books are being fixed. At the end a window
@@ -123,6 +129,77 @@ visit to its pages), nothing about your books. Without the internet nothing is
 shown and the next start of calibre tries again. You can turn it off in the
 settings.
 
+### Passing to Send to Kindle
+**Pass to Send to Kindle…** opens a window with the Send to Kindle page of
+Amazon (amazon.com, or another Amazon site chosen in the settings). Only the
+selected books fixed by epubQTools are passed, as EPUB; the other ones are
+skipped. The **Books** button at the top of the window shows how many books are
+ready (e.g. "Books: 3"); click it to see their titles, the skipped books and
+short instructions.
+The files are named with the title of the book only, without the author.
+
+1. Sign in to Amazon in this window. calibre remembers it, so next time you are
+   already signed in.
+2. On the page click the button for choosing files. The window for choosing
+   files does not open - the books are added by themselves.
+3. Click the button for sending on the page.
+
+The copies of the books are removed when the window is closed. If calibre has no built-in browser (some
+Linux packages of calibre), the page opens in your web browser and the folder
+with the books next to it; drag the books to the page. That folder is
+removed when calibre is closed.
+
+#### Is it safe?
+* **Your password goes only to Amazon.** The window shows the ordinary page of
+  Amazon, connected as securely as in a web browser. The plugin does not read
+  your password or anything you type on the page, and it sends nothing by
+  itself - you send, with the button on the page. The code of the plugin is
+  open, so anyone can check it.
+* **You can see where you are.** The address of the page is always shown at the
+  top of the window. A lock and "Secure connection" mean a secure connection to
+  a page of Amazon. Otherwise the address is red, with a warning - then do not
+  sign in.
+* **Only Amazon pages.** Links leading outside Amazon open in your web browser,
+  not in this window. Only a page of Amazon gets the books.
+* **Send via my browser…** - for those who do not want to sign in in this
+  window: it opens the Send to Kindle page in your web browser and the folder
+  with the books next to it; drag the books to the page. The folder is removed
+  when calibre is closed.
+* **Forget the saved login** - the window remembers the Amazon login, so next
+  time you do not have to sign in again; this button removes it from the
+  computer. The login is stored in the calibre configuration folder, in the subfolder
+  `plugins/epubQTools Send to Kindle` (the calibre configuration folder is
+  usually `~/.config/calibre` on Linux, `%APPDATA%\calibre` on Windows,
+  `~/Library/Preferences/calibre` on macOS). Anyone with access to that
+  folder, for example through a backup or syncing, could use the login. If
+  that worries you, click **Forget the saved login**
+  after sending.
+
+#### Or by email from calibre
+The fixed books can also be sent with calibre's built-in sending by email, to
+the Send to Kindle address of your reader (it ends in `@kindle.com`) - without
+signing in to Amazon in calibre. The fixed EPUB replaces the original in the
+library, so the fixed book is sent.
+
+1. In calibre: **Preferences → Sharing books by email**. Set up sending mail
+   (calibre suggests the settings of common mailboxes), add the address of your
+   Kindle and in the **Formats** column type `EPUB` - otherwise calibre may send
+   another format of the book or convert it to another one.
+2. In your Amazon account add the address calibre sends mail from to the
+   approved addresses for personal documents (*Manage Your Content and Devices →
+   Preferences → Personal Document Settings*).
+3. Select the books and click **Connect/share → Email to …**.
+
+Every book goes in a separate email. With Gmail, Outlook and GMX calibre waits
+about 5 minutes before every next email, so that the mail service does not take
+it for spam, so 10 books take about 45 minutes to send. The setting
+`public_smtp_relay_delay` in **Preferences → Tweaks** changes this delay.
+
+**Note:** calibre stores the password of your mailbox in its configuration
+folder (the file `smtp.py`) without encryption - anyone with access to that
+folder can read it. Best create a separate mailbox, used only for sending books
+to your Kindle, not your main email.
+
 ### Settings
 | Setting | Default | What it does |
 |---|---|---|
@@ -134,10 +211,12 @@ settings.
 | Left and right margin | off | Adds a margin of the given width (in pixels) on the left and right side. Works only with “Add a CSS reset”. |
 | Remove embedded fonts | off | Removes the fonts of the book; the reader uses its own font. |
 | Add an approximate page list (in books without one) | on | Adds page numbers (one page = about the same amount of text), so the reader can show page numbers. Books with their own page list are not changed. |
-| Check for a new version of the plugin on GitHub (once a day) | on | See [New versions](#new-versions). Off: the plugin does not connect to the internet. |
+| Number of pages from the LubimyCzytac description | off | When the description of the book has the number of pages of the printed book, added by the [LubimyCzytac](https://lubimyczytac.pl) metadata plugin (its option *Number of pages*: “Książka ma 152 strony.” or “Liczba stron w książce: 152”), the page list gets exactly that many pages; the column *Pages* in calibre and the reader show that number. The pages are still approximate, only their number matches the printed book. When the number does not fit the text (for example it is of another edition), the usual pages are added. Works only with the page list. |
+| Amazon site | amazon.com | The Amazon site of your account, where **Pass to Send to Kindle…** opens the Send to Kindle page. |
+| Check for a new version of the plugin on GitHub (once a day) | on | See [New versions](#new-versions). Off: the plugin does not ask GitHub. |
 
 **Restore defaults** in the settings window brings back the values above,
-except checking for new versions.
+except the Amazon site and checking for new versions.
 
 ## Command line
 
@@ -145,7 +224,7 @@ except checking for new versions.
 1. Install Python 3 (https://www.python.org).
 2. Download "Source code (zip)" from the
    [latest release](https://github.com/quiris11/epubQTools/releases/latest)
-   and unpack it, e.g. to the folder `epubQTools-1.1`.
+   and unpack it, e.g. to the folder `epubQTools-1.2`.
 3. Install the libraries it needs (on Windows type `py` instead of `python3`,
    here and below):
    ```
@@ -156,9 +235,9 @@ except checking for new versions.
 The last part of the command is the folder with the books (subfolders are
 included):
 ```
-python3 epubQTools-1.1 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
-python3 epubQTools-1.1 -i -e ~/Books   # choose from a list which books to fix
-python3 epubQTools-1.1 -q ~/Books      # check the books and list their problems
+python3 epubQTools-1.2 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
+python3 epubQTools-1.2 -i -e ~/Books   # choose from a list which books to fix
+python3 epubQTools-1.2 -q ~/Books      # check the books and list their problems
 ```
 Books already fixed are skipped (`-f` fixes them again).
 
@@ -219,6 +298,11 @@ explained in more detail in the [plugin settings](#settings).
 | `-d` | With `-k`: smaller MOBI files, but a slower conversion. |
 | `-V` | Shows the version of epubQTools. |
 | `-h` | Shows all options in short. |
+
+In a terminal the messages have colors: red for errors, yellow for warnings,
+grey for style warnings (usually many and less important, so they do not hide
+the other ones), green for what went well. The file from `-l` has no colors.
+The environment variable `NO_COLOR` turns the colors off.
 
 ### Extra tools (optional)
 * **EpubCheck** (`-p`) - the official EPUB checker, needs Java. Put its zip file
