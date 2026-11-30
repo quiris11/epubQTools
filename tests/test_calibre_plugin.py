@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -364,12 +365,19 @@ class TestUpdate(unittest.TestCase):
             self.assertIsNone(update.newer_release(answer, current), answer)
 
     def test_check_due(self):
-        day = update.CHECK_EVERY
-        self.assertTrue(update.check_due(None, 1000))
-        self.assertTrue(update.check_due('x', 1000))
-        self.assertFalse(update.check_due(1000, 1000 + day - 1))
-        self.assertTrue(update.check_due(1000, 1000 + day))
-        self.assertTrue(update.check_due(1000 + day, 1000))  # clock back
+        def at(day, hour, minute=0, second=0):     # local time, Nov 2026
+            return time.mktime((2026, 11, day, hour, minute, second,
+                                0, 0, -1))
+        self.assertTrue(update.check_due(None, at(30, 8)))
+        self.assertTrue(update.check_due('x', at(30, 8)))
+        # the first start on a new day asks, though not 24 hours passed
+        self.assertTrue(update.check_due(at(29, 21, 32), at(30, 8)))
+        self.assertTrue(update.check_due(at(29, 23, 59, 59), at(30, 0, 0, 1)))
+        # later starts the same day do not
+        self.assertFalse(update.check_due(at(30, 8), at(30, 8)))
+        self.assertFalse(update.check_due(at(30, 0, 0, 1), at(30, 23, 59)))
+        self.assertTrue(update.check_due(at(29, 9), at(30, 22)))
+        self.assertTrue(update.check_due(at(30, 9), at(30, 8)))  # clock back
 
 
 class TestTranslations(unittest.TestCase):

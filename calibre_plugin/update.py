@@ -9,12 +9,12 @@ Plain Python (no calibre imports), so it can be tested without calibre."""
 
 import json
 import re
+import time
 import urllib.request
 
 LATEST_URL = ('https://api.github.com/repos/quiris11/epubQTools/releases/'
               'latest')
 PLUGIN_ZIP = re.compile(r'^epubQTools-calibre-.+\.zip$')
-CHECK_EVERY = 24 * 60 * 60          # seconds: once a day
 TIMEOUT = 15                        # seconds
 
 
@@ -71,11 +71,13 @@ def newer_release(release, current):
 
 
 def check_due(last_check, now):
-    """True when the last check (seconds, or None) was a day ago or more
-    (or the clock was moved back)."""
+    """True when the last check (seconds, or None) was on an earlier day
+    (by the local clock), so the first start of calibre on a new day asks;
+    also when the clock was moved back."""
     if not isinstance(last_check, (int, float)):
         return True
-    return now - last_check >= CHECK_EVERY or now < last_check
+    return (time.localtime(now)[:3] != time.localtime(last_check)[:3] or
+            now < last_check)
 
 
 def fetch_latest(current, timeout=TIMEOUT):
