@@ -316,3 +316,13 @@ kolorów. Kolory wyłącza zmienna środowiskowa `NO_COLOR`.
 
 Katalog narzędzi to `~/.local/share/epubQTools/` w Linuksie i macOS oraz
 `%LOCALAPPDATA%\epubQTools\` w Windows (inny: `--tools KATALOG`).
+
+## Licencja
+epubQTools to wolne oprogramowanie na licencji GNU Affero General Public
+License w wersji 3 lub nowszej (plik [LICENSE](LICENSE)): każdy może go
+używać, czytać i zmieniać kod oraz przekazywać go dalej, także po zmianach –
+pod warunkiem, że razem z kodem i na tej samej licencji. Kilka części pochodzi
+od innych autorów i ma własne licencje (GPL 3, LGPL, BSD): kod z calibre,
+dzielenie wyrazów i polski słownik podziału, tinycss2 we wtyczce do calibre.
+Ich lista jest w pliku [NOTICE](NOTICE), a teksty licencji w katalogu
+[licenses/](licenses/).

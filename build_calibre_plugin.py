@@ -6,7 +6,8 @@
 #
 
 """Build the calibre plugin: a zip with calibre_plugin/ at the top, lib/
-and the libraries missing in calibre (tinycss2) in deps/.
+and the libraries missing in calibre (tinycss2) in deps/, with NOTICE and the
+license texts.
 
     python3 build_calibre_plugin.py [OUTPUT.zip]
 
@@ -52,7 +53,9 @@ def build(output, tinycss2_path=None):
     entries = list(package_files(os.path.join(HERE, 'calibre_plugin'), ''))
     entries += package_files(os.path.join(HERE, 'lib'), 'lib/')
     entries += package_files(tinycss2_path, 'deps/tinycss2/')
-    entries.append((os.path.join(HERE, 'NOTICE'), 'NOTICE'))
+    entries += [(os.path.join(HERE, name), name)
+                for name in ('NOTICE', 'LICENSE')]
+    entries += package_files(os.path.join(HERE, 'licenses'), 'licenses/')
     tmp = output + '.tmp'
     with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
         # an empty file with this name sets the package name of the plugin:

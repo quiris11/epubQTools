@@ -315,7 +315,7 @@ def check_font(path):
             signature)
 
 
-# based on calibri work
+# based on calibre code (GPL-3, Kovid Goyal), see NOTICE
 def unquote_urls(tree):
     def get_href(item):
         raw = unquote(item.get('href', ''))
@@ -369,7 +369,7 @@ def remove_node(node):
     parent.remove(node)
 
 
-# based on calibri work
+# based on calibre code (GPL-3, Kovid Goyal), see NOTICE
 def process_encryption(encfile, opftree):
     print('* Font decrypting started...')
     root = etree.parse(encfile)
@@ -654,7 +654,7 @@ def recover_font_key(raw, key_len, crypt_len):
     return None
 
 
-# based on calibri work
+# based on calibre code (GPL-3, Kovid Goyal), see NOTICE
 def decrypt_font(path, attempts):
     """Decrypt the font file with the first of attempts - pairs (key from
     the unique identifier or None, obfuscation method) - which gives a font.

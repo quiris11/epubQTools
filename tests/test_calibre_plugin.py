@@ -435,6 +435,9 @@ class TestBuild(unittest.TestCase):
                      'options.py', 'sendtokindle.py', 'translations.py',
                      'update.py', 'worker.py',
                      'plugin-import-name-epubqtools.txt', 'NOTICE',
+                     'LICENSE', 'licenses/GPL-3.0.txt',
+                     'licenses/LGPL-3.0.txt',
+                     'licenses/tinycss2-BSD-3-Clause.txt',
                      'lib/__init__.py', 'lib/epubqfix.py',
                      'lib/resources/dictionaries/hyph_pl_PL.dic',
                      'deps/tinycss2/__init__.py'):

@@ -313,3 +313,12 @@ The environment variable `NO_COLOR` turns the colors off.
 
 The tools folder is `~/.local/share/epubQTools/` on Linux and macOS and
 `%LOCALAPPDATA%\epubQTools\` on Windows (another one: `--tools FOLDER`).
+
+## License
+epubQTools is free software under the GNU Affero General Public License,
+version 3 or later (the file [LICENSE](LICENSE)): everyone may use it, read and
+change the code, and pass it on, also changed, as long as the code goes with
+it under the same license. A few parts come from other authors and keep their
+own licenses (GPL 3, LGPL, BSD): calibre code, hyphenation and the Polish
+hyphenation dictionary, tinycss2 in the calibre plugin. They are listed in
+[NOTICE](NOTICE), and the license texts are in [licenses/](licenses/).

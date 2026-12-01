@@ -1,7 +1,6 @@
-
     epubQTools
 
-    Copyright © 2014 Robert Błaut <listy@blaut.biz>
+    Copyright © 2014-2026 Robert Błaut <listy@blaut.biz>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Affero General Public License as published by
@@ -14,25 +13,47 @@
     GNU Affero General Public License for more details.
 
     You should have received a copy of the GNU Affero General Public License
-    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+    along with this program (the file LICENSE).  If not, see
+    <https://www.gnu.org/licenses/>.
 
 
     Other copyright info:
 
-    File: lib/fntutls.py
-    Copyright: Copyright (C) 2008-2016 Kovid Goyal <kovid@kovidgoyal.net>
-    License: GPL-3
-    The full text of the GPL is distributed as in
-    /usr/share/common-licenses/GPL-3 on Debian systems.
+    The parts below come from other authors and keep their own licenses.
+    All of them may be combined with the GNU Affero GPL version 3.
 
-    Files: lib/hyphenator.py
+    File: lib/fntutls.py
+    Copyright: Copyright (C) 2012 Kovid Goyal <kovid@kovidgoyal.net>
+               (from calibre, https://calibre-ebook.com)
+    License: GPL-3
+    The full text of the GPL is in licenses/GPL-3.0.txt.
+
+    Functions: unquote_urls() in lib/epubqcheck.py and lib/epubqfix.py,
+               process_encryption() and decrypt_font() in lib/epubqfix.py
+    Based on: calibre, Copyright (C) Kovid Goyal <kovid@kovidgoyal.net>
+    License: GPL-3
+    The full text of the GPL is in licenses/GPL-3.0.txt.
+
+    File: lib/hyphenator.py
     Copyright: Wilbert Berendsen, March 2008 info@wilbertberendsen.nl
-    License: LGPL-3
-    The full text of the LGPL is distributed as in
-    /usr/share/common-licenses/LGPL3 on Debian systems.
+    License: LGPL (no version given in the file; used here under LGPL-3)
+    The full text of the LGPL is in licenses/LGPL-3.0.txt
+    (it adds permissions to the GPL in licenses/GPL-3.0.txt).
 
     Files: lib/resources/dictionaries/*
-    Current license: LGPL
-    Copyright: lib/resources/README_hyph_pl.txt
-    The full text of the LGPL is distributed as in
-    /usr/share/common-licenses/LGPL on Debian systems.
+    Copyright: see lib/resources/dictionaries/README_hyph_pl.txt
+    License: LGPL (no version given; used here under LGPL-3)
+    The full text of the LGPL is in licenses/LGPL-3.0.txt
+    (it adds permissions to the GPL in licenses/GPL-3.0.txt).
+
+    File: lib/resources/ncx2end-0.2.xsl (modified)
+    Copyright: Keith Fahlgren <keith@threepress.org>
+               (nend, from the epub3-tools project, http://threepress.org)
+    License: BSD
+
+    calibre plugin only (the zip file built by build_calibre_plugin.py):
+
+    Files: deps/tinycss2/*
+    Copyright: Copyright (c) 2013-2020, Simon Sapin and contributors
+    License: BSD-3-Clause
+    The full text of the license is in licenses/tinycss2-BSD-3-Clause.txt.

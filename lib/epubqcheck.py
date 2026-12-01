@@ -56,7 +56,7 @@ def check_font(path):
             signature)
 
 
-# based on calibri work
+# based on calibre code (GPL-3, Kovid Goyal), see NOTICE
 def unquote_urls(tree):
     def get_href(item):
         raw = unquote(item.get('href', ''))
