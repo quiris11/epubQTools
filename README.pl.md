@@ -42,9 +42,11 @@ zainstalowany na komputerze. calibre nie ma słownika francuskiego, więc ksią�
 francuskie nie są dzielone. Książka bez języka jest traktowana jak polska.
 
 ### Kindle: książka „po angielsku”, a wyrazy dzielone po polsku
-Gdy epubQTools dzieli wyrazy, usuwa oznaczenie języka (`lang`, `xml:lang`)
-z elementów `<html>` i `<body>` w plikach z tekstem. Język w opisie książki
-(`dc:language`) zostaje.
+Gdy epubQTools dzieli wyrazy, usuwa oznaczenie języka książki (`lang`,
+`xml:lang`) z elementów `<html>` i `<body>` w plikach z tekstem, a także
+z elementów w środku strony oznaczonych językiem książki (np. ramki wokół
+całego rozdziału albo każdego akapitu). Fragmenty w innym języku zachowują swój
+język. Język w opisie książki (`dc:language`) zostaje.
 
 Wygląda to na paradoks: Kindle uznaje polską książkę wysłaną przez Send to Kindle
 za angielską (robi to Amazon, nie epubQTools – patrz punkt 3), a mimo to dzieli

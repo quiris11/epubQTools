@@ -40,9 +40,12 @@ installed on the computer. calibre has no French dictionary, so French books are
 not hyphenated. A book without a language is treated as Polish.
 
 ### Kindle: an "English" book with words hyphenated the Polish way
-When epubQTools hyphenates words, it removes the language (`lang`, `xml:lang`)
-from the `<html>` and `<body>` elements of the text files. The language in the
-book metadata (`dc:language`) stays.
+When epubQTools hyphenates words, it removes the language of the book (`lang`,
+`xml:lang`) from the `<html>` and `<body>` elements of the text files, and also
+from the elements inside the page marked with the language of the book (e.g. a
+frame around the whole chapter or every paragraph). Parts of the text in
+another language keep their language. The language in the book metadata
+(`dc:language`) stays.
 
 It looks like a paradox: the Kindle takes a Polish book sent with Send to
 Kindle for an English one (Amazon does it, not epubQTools – see point 3), and
