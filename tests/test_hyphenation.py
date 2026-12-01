@@ -197,6 +197,47 @@ class HyphenateBookLanguageTest(unittest.TestCase):
         self.assertIn('<body><p xml:lang="en">a</p>', out)
         self.assertIn('<p>w ko-lo-ro-wa</p>', out)
 
+    def test_no_language_on_page_wrapper(self):
+        # drewnianyrower.com (Wydawnictwo MAG): <body><div xml:lang="pl-PL">
+        # around the chapter
+        out = self.run_hyph(
+            '<div id="c" xml:lang="pl-PL"><div class="story">'
+            '<p xml:lang="en">a</p><p>w kolorowa</p></div></div>',
+            'pl', hyphenation.polish_hyphenator())
+        self.assertIn('<body><div id="c"><div class="story">'
+                      '<p xml:lang="en">a</p><p>w ko-lo-ro-wa</p>', out)
+
+    def test_no_language_on_page_wrapper_beside_line(self):
+        # a line of the shop at the top of the first chapter
+        out = self.run_hyph(
+            '<div style="font-style:italic">Dokument</div><div>nr 1</div>'
+            '<div id="c" xml:lang="pl-PL"><p>%s</p></div>' %
+            ' '.join(['kolorowa'] * 20), 'pl',
+            hyphenation.polish_hyphenator())
+        self.assertNotIn('lang=', out)
+        self.assertIn('<div id="c"><p>ko-lo-ro-wa', out)
+
+    def test_no_language_of_book_on_paragraphs(self):
+        # InDesign (Wydawnictwo Karakter): the language on every paragraph
+        out = self.run_hyph(
+            '<div><h1 lang="pl-PL">kolorowa</h1><p lang="pl-PL">kolorowa</p>'
+            '<p lang="pl-PL">a <span xml:lang="en-GB">banana</span></p>'
+            '<p><i xml:lang="pl">kolorowa</i></p></div>', 'pl',
+            hyphenation.polish_hyphenator())
+        self.assertNotIn('lang="pl', out)
+        self.assertIn('<h1>ko-lo-ro-wa</h1><p>ko-lo-ro-wa</p>', out)
+        self.assertIn('<span xml:lang="en-GB">banana</span>', out)
+        self.assertIn('<i>ko-lo-ro-wa</i>', out)
+
+    def test_language_kept_inside_another_language(self):
+        out = self.run_hyph(
+            '<blockquote xml:lang="en"><p>the <span xml:lang="pl">kolorowa'
+            '</span></p></blockquote><p lang="de">Haus</p>', 'pl',
+            hyphenation.polish_hyphenator())
+        self.assertIn('<blockquote xml:lang="en"><p>the <span xml:lang="pl">',
+                      out)
+        self.assertIn('<p lang="de">', out)
+
 
 NB = ' '
 
@@ -347,6 +388,10 @@ class QfixLanguageTest(unittest.TestCase):
         self.addCleanup(hyphenation._cache.clear)
         self.dir = tempfile.mkdtemp(prefix='eqt-test-')
         self.addCleanup(shutil.rmtree, self.dir)
+        self.make_book('<dc:language>en-US</dc:language>',
+                       '<p>%s</p><p>a banana</p>' % ENGLISH_TEXT)
+
+    def make_book(self, language, body):
         with zipfile.ZipFile(os.path.join(self.dir, 'b.epub'), 'w') as z:
             z.writestr('mimetype', 'application/epub+zip')
             z.writestr(
@@ -355,11 +400,9 @@ class QfixLanguageTest(unittest.TestCase):
                 'oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
                 '<rootfile full-path="content.opf" media-type="application/'
                 'oebps-package+xml"/></rootfiles></container>')
-            z.writestr('content.opf',
-                       OPF % '<dc:language>en-US</dc:language>')
+            z.writestr('content.opf', OPF % language)
             z.writestr('toc.ncx', NCX)
-            z.writestr('t.xhtml', XHTML % (
-                '<p>%s</p><p>a banana</p>' % ENGLISH_TEXT))
+            z.writestr('t.xhtml', XHTML % body)
 
     def run_qfix(self, calibre_dir):
         with mock.patch.object(hyphenation, 'find_calibre_hyphenation',
@@ -392,6 +435,21 @@ class QfixLanguageTest(unittest.TestCase):
         self.assertIn('a banana', xhtml)
         self.assertIn('No hyphenation dictionary for the book language '
                       '"en-US" (calibre not found)', out)
+
+    def test_page_wrapper_before_hidden_div(self):
+        # drewnianyrower.com (Wydawnictwo MAG): a hidden div after the wrapper
+        # of the whole page
+        self.make_book(
+            '<dc:language>pl</dc:language>',
+            '<div id="c" xml:lang="pl-PL"><p>%s</p><p>kolorowa</p></div>'
+            '<div style="padding:0;border:0;text-indent:0;line-height:'
+            'normal;margin:0 1cm 0.5cm 1cm;font-size:0pt;color:#FFFFFF;'
+            'text-decoration:none;text-align:left;background:none;'
+            'display:none;">fc600074b7dc660face5e485</div>' % POLISH_TEXT)
+        xhtml = self.run_qfix(None)[1]
+        self.assertNotIn('lang=', xhtml)
+        self.assertNotIn('fc600074b7dc660face5e485', xhtml)
+        self.assertIn('ko%slo%sro%swa' % ((HYPHEN_MARK,) * 3), xhtml)
 
 
 if __name__ == '__main__':

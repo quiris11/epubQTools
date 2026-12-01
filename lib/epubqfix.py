@@ -1365,6 +1365,28 @@ def keep_single_letters_with_next_word(text):
         lambda g: '\u00A0 ' if g.span() in word_gaps else '\u00A0', text)
 
 
+def elements_in_book_language(bodies, book_lang):
+    """Elements in body with the language of the book, e.g. a wrapper of the
+    whole page <body><div xml:lang="pl-PL"> or every paragraph <p
+    lang="pl-PL"> (InDesign). Not inside an element with another language
+    (a Polish word in an English quote keeps its language)."""
+    found = []
+    stack = list(bodies)
+    while stack:
+        for el in stack.pop():
+            if not isinstance(el.tag, str):
+                continue
+            lang = el.get('{http://www.w3.org/XML/1998/namespace}lang',
+                          el.get('lang'))
+            if lang is None:
+                stack.append(el)
+            elif primary_language(lang) == primary_language(book_lang):
+                found.append(el)
+                stack.append(el)
+            # another language: nothing inside is changed
+    return found
+
+
 def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                                    dont_hyph_headers, skip_hyph,
                                    book_lang=MY_LANGUAGE):
@@ -1393,11 +1415,13 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
             del html_tag.attrib['lang']
     else:
         # the book is hyphenated with soft hyphens (hyphens: manual): no
-        # language on html and body, so Kindle takes the language of the book
-        # metadata (Send to Kindle sets "en") - a Kindle without a dictionary
-        # for the language of a paragraph ignores its soft hyphens
-        for tag in [html_tag] + source_file.xpath('//xhtml:body',
-                                                  namespaces=XHTMLNS):
+        # language on html and body, and no language of the book on the
+        # elements inside, so Kindle takes the language of the book metadata
+        # (Send to Kindle sets "en") - a Kindle without a dictionary for the
+        # language of a paragraph ignores its soft hyphens
+        bodies = source_file.xpath('//xhtml:body', namespaces=XHTMLNS)
+        for tag in [html_tag] + bodies + elements_in_book_language(
+                bodies, book_lang):
             for attr in (xml_lang, 'lang'):
                 if attr in tag.attrib:
                     del tag.attrib[attr]
