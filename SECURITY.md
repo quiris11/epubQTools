@@ -1,5 +1,7 @@
 # Security Policy
 
+*Wersja polska: [SECURITY.pl.md](SECURITY.pl.md)*
+
 ## About this project
 
 epubQTools is a hobby project, written and maintained by one private
