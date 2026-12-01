@@ -30,8 +30,11 @@ POLISH = 'pl'
 POLISH_DIC = 'hyph_pl_PL.dic'
 
 # three-letter language codes (ISO 639-2, bibliographic and terminology
-# ones) of the languages with a calibre dictionary
+# ones) of the languages with a calibre dictionary or a TOC heading
 ISO639_2 = {
+    'baq': 'eu', 'bos': 'bs', 'cat': 'ca', 'eus': 'eu', 'fin': 'fi',
+    'fra': 'fr', 'fre': 'fr', 'mac': 'mk', 'mkd': 'mk', 'nor': 'no',
+    'tur': 'tr',
     'afr': 'af', 'alb': 'sq', 'asm': 'as', 'bel': 'be', 'bul': 'bg',
     'ces': 'cs', 'cze': 'cs', 'dan': 'da', 'deu': 'de', 'dut': 'nl',
     'ell': 'el', 'eng': 'en', 'epo': 'eo', 'est': 'et', 'ger': 'de',

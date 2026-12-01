@@ -14,7 +14,7 @@ from lxml import etree
 
 from lib.beautify_book import rename_file
 from lib.epubqfix import (OPFNS, XHTMLNS, find_xhtml_files, fix_html_toc,
-                          fix_toc_landmark)
+                          fix_toc_landmark, toc_title)
 from tests.test_epubqcheck import XHTML, opf
 
 NCX = '''<?xml version="1.0" encoding="utf-8"?>
@@ -41,7 +41,7 @@ class FixHtmlTocTest(unittest.TestCase):
 
     def book(self, pages, spine, ncx_href='toc.ncx', opf_dir='',
              chapters=('c1.xhtml', 'c2.xhtml', 'c3.xhtml', 'c4.xhtml'),
-             guide_toc=None):
+             guide_toc=None, book_lang=''):
         """Write the files (paths relative to the OPF folder) and return
         the OPF tree with the TOC fixed (guide_toc: the href of the TOC
         in the guide of the book before the fix)."""
@@ -73,7 +73,7 @@ class FixHtmlTocTest(unittest.TestCase):
             self.write(os.path.join(root, path), XHTML % body)
         files, paths = find_xhtml_files(root, tree)
         with redirect_stdout(io.StringIO()):
-            return fix_html_toc(tree, root, files, paths), root
+            return fix_html_toc(tree, root, files, paths, book_lang), root
 
     @staticmethod
     def toc_ref(tree):
@@ -189,6 +189,25 @@ class FixHtmlTocTest(unittest.TestCase):
             toc.xpath('//xhtml:link/@href', namespaces=XHTMLNS),
             ['./styles/s.css'])
 
+    def heading(self, book_lang):
+        self.book({}, ['c1.xhtml', 'c2.xhtml'],
+                  chapters=('c1.xhtml', 'c2.xhtml'), book_lang=book_lang)
+        toc = etree.parse(os.path.join(self.dir, 'epubQTools-toc.xhtml'))
+        return toc.xpath('//xhtml:h1/text()', namespaces=XHTMLNS)
+
+    def test_new_toc_heading_in_book_language(self):
+        self.assertEqual(self.heading('pl'), ['Spis treści'])
+        self.assertEqual(self.heading('de-DE'), ['Inhalt'])
+        self.assertEqual(self.heading('fre'), ['Table des matières'])
+        self.assertEqual(self.heading('ru'), ['Содержание'])
+
+    def test_new_toc_heading_unknown_language(self):
+        self.assertEqual(self.heading('ja'), ['Contents'])
+
+    def test_new_toc_heading_without_language(self):
+        self.assertEqual(self.heading(''), ['Spis treści'])
+        self.assertEqual(self.heading('und'), ['Spis treści'])
+
 
 class TocLandmarkTest(unittest.TestCase):
     """Send to Kindle takes the "Go to - Table of Contents" of an EPUB 3
@@ -252,6 +271,10 @@ class TocLandmarkTest(unittest.TestCase):
     def test_new_landmarks(self):
         self.assertEqual(self.landmarks('', lang='en'),
                          [('text/toc.xhtml', 'Contents')])
+
+    def test_new_landmarks_in_book_language(self):
+        self.assertEqual(self.landmarks('', lang='cs'),
+                         [('text/toc.xhtml', 'Obsah')])
 
     def test_landmark_to_hidden_nav_is_replaced(self):
         self.assertEqual(self.landmarks(

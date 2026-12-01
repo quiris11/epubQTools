@@ -68,6 +68,21 @@ hyph = polish_hyphenator()
 # the language of books without one (and of books with a wrong one when
 # their text is Polish)
 MY_LANGUAGE = 'pl'
+# the heading of the new HTML TOC page (and the name of the "toc"
+# landmark) by the language of the book; other languages get English
+TOC_TITLES = {
+    'pl': 'Spis treści', 'en': 'Contents', 'de': 'Inhalt',
+    'fr': 'Table des matières', 'es': 'Índice', 'it': 'Indice',
+    'pt': 'Índice', 'ca': 'Índex', 'gl': 'Índice', 'eu': 'Aurkibidea',
+    'nl': 'Inhoud', 'da': 'Indhold', 'no': 'Innhold', 'nb': 'Innhold',
+    'nn': 'Innhald', 'sv': 'Innehåll', 'is': 'Efnisyfirlit',
+    'fi': 'Sisällys', 'et': 'Sisukord', 'lv': 'Saturs', 'lt': 'Turinys',
+    'cs': 'Obsah', 'sk': 'Obsah', 'sl': 'Kazalo', 'hr': 'Sadržaj',
+    'bs': 'Sadržaj', 'hu': 'Tartalom', 'ro': 'Cuprins',
+    'ru': 'Содержание', 'uk': 'Зміст', 'be': 'Змест', 'bg': 'Съдържание',
+    'mk': 'Содржина', 'el': 'Περιεχόμενα', 'tr': 'İçindekiler',
+    'eo': 'Enhavo',
+}
 HYPHEN_MARK = '\u00AD'
 HIDDEN_DIV_TEXT_RE = re.compile(r'[A-Za-z0-9_-]+')
 # classes of the reset spans of marked texts (a Legimi watermark)
@@ -1626,7 +1641,16 @@ def css_href_from(textdir, css_href, tempdir):
     return posixpath.normpath(href) if textdir.startswith('..') else href
 
 
-def fix_html_toc(soup, tempdir, xhtml_files, xhtml_file_paths):
+def toc_title(book_lang):
+    """The heading of a table of contents in the language of the book
+    (a book without a language is Polish)."""
+    if is_no_language(book_lang):
+        return TOC_TITLES[MY_LANGUAGE]
+    return TOC_TITLES.get(primary_language(book_lang), TOC_TITLES['en'])
+
+
+def fix_html_toc(soup, tempdir, xhtml_files, xhtml_file_paths,
+                 book_lang=''):
     reftocs = etree.XPath('//opf:reference[@type="toc"]',
                           namespaces=OPFNS)(soup)
     spine = spine_hrefs(soup)
@@ -1676,7 +1700,8 @@ def fix_html_toc(soup, tempdir, xhtml_files, xhtml_file_paths):
                                       parser)
             except Exception:
                 return soup
-            result = transform(ncxtree)
+            result = transform(ncxtree, **{
+                'contents-str': etree.XSLT.strparam(toc_title(book_lang))})
             # the paths in the NCX are relative to the NCX file, which
             # may be in another folder than the OPF file
             ncx_dir = posixpath.dirname(toc_ncx_file)
@@ -1798,7 +1823,7 @@ def fix_toc_landmark(opftree, rootepubdir, book_lang=''):
             a = etree.SubElement(etree.SubElement(ol, x + 'li'), x + 'a',
                                  href=href)
             a.set('{%s}type' % EPUBNS['epub'], 'toc')
-            a.text = 'Spis treści' if is_polish(book_lang) else 'Contents'
+            a.text = toc_title(book_lang)
             print('* Adding the HTML TOC to the landmarks...')
     else:
         # Kindle ignores the hidden attribute (see the page-list)
@@ -1807,7 +1832,7 @@ def fix_toc_landmark(opftree, rootepubdir, book_lang=''):
         a = etree.SubElement(etree.SubElement(
             etree.SubElement(nav, x + 'ol'), x + 'li'), x + 'a', href=href)
         a.set('{%s}type' % EPUBNS['epub'], 'toc')
-        a.text = 'Spis treści' if is_polish(book_lang) else 'Contents'
+        a.text = toc_title(book_lang)
         tocnav = [n for n in navs if has_epub_type(n, 'toc')]
         (tocnav or navs)[0].addnext(nav)
         print('* Adding landmarks with the HTML TOC...')
@@ -4637,7 +4662,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     opftree = remove_purchase_info_pages(opftree, opf_dir_abs)
     _xhtml_files, _xhtml_file_paths = find_xhtml_files(opf_dir_abs, opftree)
     opftree = fix_html_toc(opftree, opf_dir_abs, _xhtml_files,
-                           _xhtml_file_paths)
+                           _xhtml_file_paths, book_lang)
     fix_toc_landmark(opftree, opf_dir_abs, book_lang)
     convert_dl_to_ul(opftree, opf_dir_abs)
     if is_hyphenated:
