@@ -48,6 +48,7 @@ from lib.epubqfix import (pack_epub, repair_epub_structure,
                           move_metadata_namespaces,
                           remove_amzn_attributes,
                           remove_thin_spaces_after_spaces,
+                          remove_invisible_runs,
                           remove_url_line_breaks,
                           move_head_elements_from_body,
                           quote_invalid_url_chars, quote_url,
@@ -296,6 +297,40 @@ class RemoveTrailingHiddenDivTest(unittest.TestCase):
                      % NAME):
             with self.subTest(last):
                 self.assertEqual(self.remove(last), (False, {}, set()))
+
+
+class RemoveInvisibleRunsTest(unittest.TestCase):
+
+    RUN = ('\u2063\u2063\u200c' + '\u200b\u200d\u200d\u200b' * 5 +
+           '\u200c\u2063\u2063')
+
+    def remove(self, body):
+        tree = etree.fromstring(
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>a%s'
+            '</title></head><body>%s</body></html>' % (self.RUN, body))
+        n = remove_invisible_runs(tree)
+        self.assertEqual(tree[0][0].text, 'a' + self.RUN)  # <head> untouched
+        return n, etree.tostring(tree[1], encoding='unicode')
+
+    def test_runs_removed_in_text_and_tail(self):
+        n, body = self.remove('<p>Przyjemnie było palić.%s</p><p><i>Tytuł'
+                              '</i>%s: x</p>' % (self.RUN, self.RUN))
+        self.assertEqual(n, 2)
+        self.assertIn('<p>Przyjemnie było palić.</p><p><i>Tytuł</i>: x</p>',
+                      body)
+
+    def test_short_runs_kept(self):
+        # single joiners and spaces (ligatures, emoji, line breaks in URLs)
+        text = ('Auf\u200clage \U0001F469\u200d\U0001F4BB '
+                'http://a.pl/\u200bb \u200b\u2060 \u2063')
+        n, body = self.remove('<p>%s</p>' % text)
+        self.assertEqual(n, 0)
+        self.assertIn(text, body)
+
+    def test_three_characters_removed(self):
+        n, body = self.remove('<p>a\u200b\u200b\ufeffb</p>')
+        self.assertEqual(n, 1)
+        self.assertIn('<p>ab</p>', body)
 
 
 class RemoveThinSpacesAfterSpacesTest(unittest.TestCase):

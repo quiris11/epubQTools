@@ -3119,6 +3119,29 @@ def remove_thin_spaces_after_spaces(xhtree):
     return removed
 
 
+# zero width spaces and (non-)joiners, word joiner, invisible math
+# operators, zero width no-break space
+INVISIBLE_RUN = re.compile('[\u200b\u200c\u200d\u2060-\u2064\ufeff]{3,}')
+
+
+def remove_invisible_runs(xhtree):
+    """Remove runs of three or more invisible characters (zero width spaces
+    and joiners, U+2060-U+2064, U+FEFF) from the texts of <body>. Texts use
+    them one at a time; long runs carry hidden data, and older Kindles show
+    some of them (e.g. U+2063) as boxes. Return the number of removed
+    runs."""
+    removed = 0
+    for body in xhtree.xpath('//xhtml:body', namespaces=XHTMLNS):
+        for el in body.iter():
+            if isinstance(el.tag, str) and el.text:
+                el.text, n = INVISIBLE_RUN.subn('', el.text)
+                removed += n
+            if el is not body and el.tail:
+                el.tail, n = INVISIBLE_RUN.subn('', el.tail)
+                removed += n
+    return removed
+
+
 def remove_amzn_attributes(xhtree):
     """Remove the amzn-* attributes (e.g. amzn-src-id) left by conversion
     from Kindle formats - they are not valid in XHTML. Return the number
@@ -4375,7 +4398,7 @@ def remove_file_from_epub(file_rel_to_opf, opftree, rootepubdir):
 def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        is_reset_css, opf_dir_abs, is_xml_ext_fixed, book_lang,
                        dont_hyph_headers, hidden_divs, hidden_classes,
-                       class_styles, thin_space_files):
+                       class_styles, thin_space_files, invisible_runs):
     global qfixerr
     try:
         with open(xhfile, 'r', encoding='utf-8') as content_file:
@@ -4447,6 +4470,10 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                 remove_node(i[-1])
         except Exception:
             continue
+
+    removed = remove_invisible_runs(xhtree)
+    if removed:
+        invisible_runs[xhfile] = removed
 
     removed = remove_amzn_attributes(xhtree)
     if removed:
@@ -4697,16 +4724,23 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     hidden_classes = set()
     class_styles = find_class_styles(opftree, opf_dir_abs)
     thin_space_files = []
+    invisible_runs = {}
     for s in _xhtml_files:
         process_xhtml_file(s, opftree, link_reset_css, skip_hyph, opf_dir_abs,
                            is_reset_css, opf_dir_abs, is_xml_ext_fixed,
                            book_lang, dont_hyph_headers, hidden_divs,
-                           hidden_classes, class_styles, thin_space_files)
+                           hidden_classes, class_styles, thin_space_files,
+                           invisible_runs)
     print_hidden_divs(hidden_divs)
     if thin_space_files:
         print('* Removed thin spaces after spaces in %d %s' %
               (len(thin_space_files),
                'file' if len(thin_space_files) == 1 else 'files'))
+    if invisible_runs:
+        runs = sum(invisible_runs.values())
+        print('* Removed %d %s of invisible characters in %d %s' %
+              (runs, 'run' if runs == 1 else 'runs', len(invisible_runs),
+               'file' if len(invisible_runs) == 1 else 'files'))
     hidden_names = {text for text in hidden_divs if text}
     opftree = remove_info_pages(opftree, opf_dir_abs)
     opftree = html_cover_first(opftree)
