@@ -12,7 +12,7 @@ from contextlib import redirect_stdout
 
 from lxml import etree
 
-from lib.beautify_book import rename_file
+from lib.beautify_book import fix_body_id_links, rename_file
 from lib.epubqfix import (OPFNS, XHTMLNS, find_xhtml_files, fix_html_toc,
                           fix_toc_landmark, toc_title)
 from tests.test_epubqcheck import XHTML, opf
@@ -337,6 +337,29 @@ class RenameFileNcxTest(unittest.TestCase):
             self.rename('toc.ncx', ['text/titlepage.xhtml', 'other.xhtml'],
                         'text/titlepage.xhtml', 'text/cover.html'),
             ['text/cover.html', 'other.xhtml'])
+
+
+class FixBodyIdLinksTest(unittest.TestCase):
+
+    def test_file_name_with_a_space(self):
+        # the OPF and the NCX name the file "CZ 1.xhtml" as CZ%201.xhtml
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'Text'))
+            with open(os.path.join(d, 'Text', 'CZ 1.xhtml'), 'w',
+                      encoding='utf-8') as f:
+                f.write(XHTML.replace('<body>', '<body id="b1">')
+                        % '<p>a</p>')
+            opftree = etree.fromstring(opf(
+                [('c1', 'Text/CZ%201.xhtml', 'application/xhtml+xml')],
+                ['c1']).encode('utf-8')).getroottree()
+            ncxtree = etree.fromstring((NCX % (NAV_POINT % (
+                1, 1, 1, 'Text/CZ%201.xhtml#b1'))).encode('utf-8')
+            ).getroottree()
+            with redirect_stdout(io.StringIO()):
+                fix_body_id_links(opftree, d, ncxtree)
+        src = ncxtree.xpath('//ncx:content/@src', namespaces={
+            'ncx': 'http://www.daisy.org/z3986/2005/ncx/'})
+        self.assertEqual(src, ['Text/CZ%201.xhtml'])
 
 
 if __name__ == '__main__':

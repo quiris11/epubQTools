@@ -82,6 +82,12 @@ def fix_sheet(sheet, old_name, new_name):
     return changed
 
 
+def book_path(epub_dir, href):
+    """The file named by an href of the OPF: qfix writes them
+    percent-encoded (CZ%201.xhtml for the file CZ 1.xhtml)."""
+    return os.path.join(epub_dir, unquote(href))
+
+
 def fix_body_id_links(opftree, epub_dir, ncxtree):
 
     def get_body_id_list(opftree, epub_dir):
@@ -94,7 +100,7 @@ def fix_body_id_links(opftree, epub_dir, ncxtree):
         for i in xhtml_items:
             xhtml_url = i.get('href')
             try:
-                xhtree = etree.parse(os.path.join(epub_dir, xhtml_url),
+                xhtree = etree.parse(book_path(epub_dir, xhtml_url),
                                      parser=etree.XMLParser(recover=False))
             except etree.XMLSyntaxError as e:
                 print('! ERROR! File skipped: ' + os.path.basename(xhtml_url) +
@@ -135,7 +141,7 @@ def rename_file(opftree, ncxtree, epub_dir, old_name_path, new_name_path):
         for i in xhtml_items:
             xhtml_url = i.get('href')
             try:
-                xhtree = etree.parse(os.path.join(epub_dir, xhtml_url),
+                xhtree = etree.parse(book_path(epub_dir, xhtml_url),
                                      parser=etree.XMLParser(recover=False))
             except (etree.XMLSyntaxError, IOError):
                 continue
@@ -143,7 +149,7 @@ def rename_file(opftree, ncxtree, epub_dir, old_name_path, new_name_path):
                                namespaces=XLXHTNS)(xhtree)
             exclude_urls = ('http://', 'https://', 'mailto:',
                             'tel:', 'data:', '#')
-            xhtml_dir = os.path.dirname(os.path.join(epub_dir, xhtml_url))
+            xhtml_dir = os.path.dirname(book_path(epub_dir, xhtml_url))
             diff_path = os.path.relpath(
                 os.path.dirname(os.path.join(epub_dir, old_name_path)),
                 os.path.dirname(os.path.join(epub_dir, new_name_path))
@@ -199,7 +205,7 @@ def rename_file(opftree, ncxtree, epub_dir, old_name_path, new_name_path):
                                 xhtml_dir
                             ).replace('\\', '/') + frag_url
                         )
-            write_file_changes_back(xhtree, os.path.join(epub_dir, xhtml_url))
+            write_file_changes_back(xhtree, book_path(epub_dir, xhtml_url))
 
     def update_css(opftree, epub_dir, old_name_path, new_name_path):
         css_items = etree.XPath(
@@ -207,8 +213,8 @@ def rename_file(opftree, ncxtree, epub_dir, old_name_path, new_name_path):
             namespaces=OPFNS
         )(opftree)
         for c in css_items:
-            sheet = css_parser.parseFile(os.path.join(
-                epub_dir, c.get('href')), validate=True)
+            sheet = css_parser.parseFile(book_path(epub_dir, c.get('href')),
+                                         validate=True)
             old_css_path = os.path.relpath(
                 old_name_path,
                 os.path.dirname(c.get('href'))
@@ -220,7 +226,7 @@ def rename_file(opftree, ncxtree, epub_dir, old_name_path, new_name_path):
 
             fix_sheet(sheet, old_css_path, new_css_path)
 
-            with open(os.path.join(epub_dir, c.get('href')), 'wb') as f:
+            with open(book_path(epub_dir, c.get('href')), 'wb') as f:
                 f.write(sheet.cssText)
 
     def update_opf(opftree, old_name_path, new_name_path):
@@ -381,7 +387,7 @@ def fix_display_none(opftree, epub_dir, cont_src_list):
         is_updated = False
         xhtml_url = i.get('href')
         try:
-            xhtree = etree.parse(os.path.join(epub_dir, xhtml_url),
+            xhtree = etree.parse(book_path(epub_dir, xhtml_url),
                                  parser=etree.XMLParser(recover=False))
         except etree.XMLSyntaxError as e:
             print('! ERROR! File skipped: ' + os.path.basename(xhtml_url) +
@@ -405,7 +411,7 @@ def fix_display_none(opftree, epub_dir, cont_src_list):
                 s.set('style', stylestr)
                 is_updated = True
         if is_updated:
-            write_file_changes_back(xhtree, os.path.join(epub_dir, xhtml_url))
+            write_file_changes_back(xhtree, book_path(epub_dir, xhtml_url))
 
 
 def beautify_book(root, f):
