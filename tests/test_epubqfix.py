@@ -54,7 +54,7 @@ from lib.epubqfix import (pack_epub, repair_epub_structure,
                           quote_invalid_url_chars, quote_url,
                           remove_trailing_hidden_div, strip_nav_aria_labels,
                           quote_urls, unquote_urls,
-                          fix_mismatched_covers)
+                          fix_mismatched_covers, qfix)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -329,6 +329,62 @@ class FixMismatchedCoversTest(unittest.TestCase):
                 cover = f.read()
         self.assertIn('Mismatched meta and HTML covers', out.getvalue())
         self.assertIn('xlink:href="cover.jpg"', cover)
+
+
+class QfixBrokenXhtmlTest(unittest.TestCase):
+    """An XHTML file that cannot be parsed even after the repair qfix
+    tries is skipped with a message, not the end of the book."""
+
+    def qfix(self, text):
+        from tests.test_hyphenation import NCX, OPF
+        with tempfile.TemporaryDirectory() as d:
+            with zipfile.ZipFile(os.path.join(d, 'b.epub'), 'w') as z:
+                z.writestr('mimetype', 'application/epub+zip')
+                z.writestr(
+                    'META-INF/container.xml',
+                    '<?xml version="1.0"?><container version="1.0" xmlns='
+                    '"urn:oasis:names:tc:opendocument:xmlns:container">'
+                    '<rootfiles><rootfile full-path="content.opf" media-'
+                    'type="application/oebps-package+xml"/></rootfiles>'
+                    '</container>')
+                z.writestr('content.opf',
+                           OPF % '<dc:language>pl</dc:language>')
+                z.writestr('toc.ncx', NCX)
+                z.writestr('t.xhtml', text)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                qfix(d, 'b.epub', os.path.join(d, 'MOH'), True, False,
+                     None, True, True, False, False, False, False, None,
+                     True, False)
+            moh = os.path.join(d, 'MOH', 'b_moh.epub')
+            self.assertTrue(os.path.exists(moh), out.getvalue())
+            with zipfile.ZipFile(moh) as z:
+                return out.getvalue(), z.read('t.xhtml').decode('utf-8')
+
+    def test_mobi_html_with_undeclared_prefixes(self):
+        # html from a MOBI: <mbp:pagebreak/> and epub:type, no namespaces
+        out, xhtml = self.qfix(
+            '<html><head></head><body><p>a</p><mbp:pagebreak/><p><a '
+            'href="#n1" epub:type="noteref">1</a></p></body></html>')
+        self.assertNotIn('CRITICAL', out)
+        self.assertIn('File skipped: t.xhtml. NOT well formed: "Namespace '
+                      'prefix epub for type on a is not defined', out)
+
+    def test_blank_line_before_xml_declaration(self):
+        out, xhtml = self.qfix('\n<?xml version="1.0" encoding="utf-8"?>'
+                               '<html xmlns="http://www.w3.org/1999/xhtml">'
+                               '<head><title>T</title></head><body><p>a</p>'
+                               '</body></html>')
+        self.assertNotIn('CRITICAL', out)
+        self.assertNotIn('NOT well formed', out)
+        self.assertTrue(xhtml.startswith('<?xml'))
+
+    def test_broken_after_xml_declaration(self):
+        out, xhtml = self.qfix('\n<?xml version="1.0" encoding="utf-8"?>'
+                               '<html xmlns="http://www.w3.org/1999/xhtml">'
+                               '<body><p a=1>a</p></body></html>')
+        self.assertNotIn('CRITICAL', out)
+        self.assertIn('File skipped: t.xhtml. NOT well formed', out)
 
 
 class RemoveInvisibleRunsTest(unittest.TestCase):

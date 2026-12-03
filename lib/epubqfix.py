@@ -4395,6 +4395,15 @@ def remove_file_from_epub(file_rel_to_opf, opftree, rootepubdir):
     os.remove(os.path.join(rootepubdir, file_rel_to_opf))
 
 
+def skip_not_well_formed(xhfile, e):
+    """Report an XHTML file that cannot be parsed; it is left as it is."""
+    global qfixerr
+    print('! ERROR! File skipped: ' + os.path.basename(xhfile) +
+          '. NOT well formed: "' + str(e) + '"')
+    qfixerr = True
+    return 1
+
+
 def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        is_reset_css, opf_dir_abs, is_xml_ext_fixed, book_lang,
                        dont_hyph_headers, hidden_divs, hidden_classes,
@@ -4417,16 +4426,23 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
     except etree.XMLSyntaxError as e:
         if ('XML declaration allowed only at the '
                 'start of the document' in str(e)):
-            xhtree = etree.fromstring(c[c.find('<?xml'):],
-                                      parser=etree.XMLParser(recover=False))
+            try:
+                xhtree = etree.fromstring(
+                    c[c.find('<?xml'):].encode('utf-8'),
+                    parser=etree.XMLParser(recover=False))
+            except etree.XMLSyntaxError as e2:
+                return skip_not_well_formed(xhfile, e2)
         elif ('Namespace prefix mbp on pagebreak is not defined' in str(e)):
             c = c.replace('<html>', 
                           '<html xmlns="http://www.w3.org/1999/xhtml">')
             c = c.replace('<html ', '<html xmlns:mbp="https://kindlegen''.s3.'
                           'amazonaws.com/AmazonKindlePublishingGuidelines'
                           '.pdf" ')
-            xhtree = etree.fromstring(c.encode('utf-8'),
-                                      parser=etree.XMLParser(recover=False))
+            try:
+                xhtree = etree.fromstring(
+                    c.encode('utf-8'), parser=etree.XMLParser(recover=False))
+            except etree.XMLSyntaxError as e2:
+                return skip_not_well_formed(xhfile, e2)
             for pbrk in xhtree.xpath('//mbp:pagebreak', namespaces=MBPNS):
                 pbrk.addnext(etree.XML(
                     "<div style='page-break-before: always'/>"))
@@ -4439,15 +4455,9 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                     parser=etree.XMLParser(recover=False)
                 )
             except Exception:
-                print('! ERROR! File skipped: ' + os.path.basename(xhfile) +
-                      '. NOT well formed: "' + str(e) + '"')
-                qfixerr = True
-                return 1
+                return skip_not_well_formed(xhfile, e)
         else:
-            print('! ERROR! File skipped: ' + os.path.basename(xhfile) +
-                  '. NOT well formed: "' + str(e) + '"')
-            qfixerr = True
-            return 1
+            return skip_not_well_formed(xhfile, e)
 
     # remove a hidden <div><span/></div> at the end of <body>
     for i in etree.XPath("//xhtml:body", namespaces=XHTMLNS)(xhtree):
