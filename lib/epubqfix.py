@@ -1932,12 +1932,12 @@ def fix_mismatched_covers(opftree, tempdir):
         meta_cover_image_file = html_cover_img_file
     if html_cover_img_file != meta_cover_image_file:
         print('* Mismatched meta and HTML covers. Fixing...')
-        allimgs[0].set(
-            'src',
-            allimgs[0].get('src').replace(
-                html_cover_img_file, meta_cover_image_file
-            )
-        )
+        if allimgs:
+            img, attr = allimgs[0], 'src'
+        else:
+            img, attr = allsvgimgs[0], '{http://www.w3.org/1999/xlink}href'
+        img.set(attr, img.get(attr).replace(
+            html_cover_img_file, meta_cover_image_file))
         write_cover_xhtml(xhtmltree, cover_xhtml_file, opftree)
     return opftree
 

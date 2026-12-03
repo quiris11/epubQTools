@@ -53,7 +53,8 @@ from lib.epubqfix import (pack_epub, repair_epub_structure,
                           move_head_elements_from_body,
                           quote_invalid_url_chars, quote_url,
                           remove_trailing_hidden_div, strip_nav_aria_labels,
-                          quote_urls, unquote_urls)
+                          quote_urls, unquote_urls,
+                          fix_mismatched_covers)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -297,6 +298,37 @@ class RemoveTrailingHiddenDivTest(unittest.TestCase):
                      % NAME):
             with self.subTest(last):
                 self.assertEqual(self.remove(last), (False, {}, set()))
+
+
+class FixMismatchedCoversTest(unittest.TestCase):
+
+    def test_svg_cover_gets_the_meta_cover_image(self):
+        # calibre: <svg><image xlink:href="cover.jpeg"/> in titlepage.xhtml,
+        # while <meta name="cover"/> names cover.jpg (no <img> at all)
+        opf = etree.fromstring(
+            '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+            '<metadata><meta name="cover" content="cover"/></metadata>'
+            '<manifest><item href="cover.jpeg" id="id2" media-type='
+            '"image/jpeg"/><item href="cover.jpg" id="cover" media-type='
+            '"image/jpeg"/><item href="titlepage.xhtml" id="t" media-type='
+            '"application/xhtml+xml"/></manifest><spine><itemref idref="t"/>'
+            '</spine><guide><reference href="titlepage.xhtml" type="cover" '
+            'title="Cover"/></guide></package>').getroottree()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'titlepage.xhtml')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(
+                    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>'
+                    'Cover</title></head><body><div><svg xmlns="http://www.w3'
+                    '.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"'
+                    ' viewBox="0 0 341 500"><image width="341" height="500" '
+                    'xlink:href="cover.jpeg"/></svg></div></body></html>')
+            with redirect_stdout(io.StringIO()) as out:
+                fix_mismatched_covers(opf, d)
+            with open(path, encoding='utf-8') as f:
+                cover = f.read()
+        self.assertIn('Mismatched meta and HTML covers', out.getvalue())
+        self.assertIn('xlink:href="cover.jpg"', cover)
 
 
 class RemoveInvisibleRunsTest(unittest.TestCase):
