@@ -796,6 +796,101 @@ def xml2html_extension(opftree, rootepubdir):
     return opftree, is_xml_ext_fixed
 
 
+# references to files in XHTML, NCX and CSS files
+REF_ATTR = re.compile(
+    r'''(\s(?:xlink:)?(?:href|src)\s*=\s*)("[^"]*"|'[^']*')''')
+REF_CSS = re.compile(r'''(url\(\s*|@import\s+)("[^"]*"|'[^']*'|[^)'"\s]+)''',
+                     re.I)
+URL_SCHEME = re.compile(r'[a-zA-Z][a-zA-Z0-9+.-]*:')
+REF_MEDIA_TYPES = ('application/xhtml+xml', 'application/x-dtbncx+xml',
+                   'text/css', 'image/svg+xml')
+
+
+def unique_href(href, taken, rootepubdir):
+    """href, or with _2, _3... before the extension when it is taken."""
+    base, ext = posixpath.splitext(href)
+    n, new = 1, href
+    while new in taken or os.path.exists(os.path.join(rootepubdir, new)):
+        n += 1
+        new = '%s_%d%s' % (base, n, ext)
+    return new
+
+
+def renamed_reference(value, old_dir, new_dir, renamed, rootepubdir):
+    """The new value of a reference (relative to a file that was in old_dir
+    and is now in new_dir), or None when it does not change."""
+    if not value or value.startswith(('#', '/')) or URL_SCHEME.match(value):
+        return None
+    path, sep, frag = value.partition('#')
+    target = posixpath.normpath(posixpath.join(old_dir, unquote(path)))
+    new = renamed.get(target)
+    if new is None:
+        if posixpath.normpath(posixpath.join(
+                new_dir, unquote(path))) == target:
+            return None
+        new = target    # the file moved, the target did not
+    return quote_path(relative_href(new, new_dir, rootepubdir)) + sep + frag
+
+
+def remove_spaces_from_names(opftree, rootepubdir):
+    """Rename the files of the book with spaces in their path (CZ 1.xhtml
+    to CZ_1.xhtml) and change the references to them. Some reading systems
+    do not open such files (EPUBCheck PKG-010). The hrefs of the OPF are
+    decoded here (unquote_urls)."""
+    items = opftree.xpath('//opf:item[@href]', namespaces=OPFNS)
+    taken = {posixpath.normpath(i.get('href')) for i in items}
+    renamed = {}
+    for i in items:
+        old = posixpath.normpath(i.get('href'))
+        if (' ' not in old or old.startswith('../') or
+                not os.path.isfile(os.path.join(rootepubdir, old))):
+            continue
+        new = unique_href(old.replace(' ', '_'), taken, rootepubdir)
+        taken.add(new)
+        renamed[old] = new
+    if not renamed:
+        return opftree
+    for old, new in renamed.items():
+        os.renames(os.path.join(rootepubdir, old),
+                   os.path.join(rootepubdir, new))
+    for i in items:
+        old = posixpath.normpath(i.get('href'))
+        if old in renamed:
+            i.set('href', renamed[old])
+        if i.get('media-type') not in REF_MEDIA_TYPES:
+            continue
+        old_dir = posixpath.dirname(old)
+        new_dir = posixpath.dirname(renamed.get(old, old))
+        path = os.path.join(rootepubdir, renamed.get(old, old))
+        try:
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        except (IOError, UnicodeDecodeError):
+            continue
+
+        def fix(m):
+            quote = m.group(2)[0] if m.group(2)[0] in '"\'' else ''
+            value = m.group(2)[1:-1] if quote else m.group(2)
+            new = renamed_reference(value, old_dir, new_dir, renamed,
+                                    rootepubdir)
+            if new is None:
+                return m.group(0)
+            return m.group(1) + quote + new + quote
+
+        new_text = REF_CSS.sub(fix, REF_ATTR.sub(fix, text))
+        if new_text != text:
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(new_text)
+    for r in opftree.xpath('//opf:reference[@href]', namespaces=OPFNS):
+        path, sep, frag = r.get('href').partition('#')
+        new = renamed.get(posixpath.normpath(path))
+        if new:
+            r.set('href', new + sep + frag)
+    print('* Replaced spaces with "_" in the names of %d files...'
+          % len(renamed))
+    return opftree
+
+
 def xml2html_fix_references(tree, file_dir, ncx):
     if ncx:
         items = etree.XPath('//ncx:content', namespaces=NCXNS)(tree)
@@ -4658,6 +4753,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     opftree = unquote_urls(opftree)
 
     opftree, is_xml_ext_fixed = xml2html_extension(opftree, opf_dir_abs)
+    opftree = remove_spaces_from_names(opftree, opf_dir_abs)
 
     fix_ncx(opftree, opf_dir_abs)
 

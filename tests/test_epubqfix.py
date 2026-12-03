@@ -54,7 +54,8 @@ from lib.epubqfix import (pack_epub, repair_epub_structure,
                           quote_invalid_url_chars, quote_url,
                           remove_trailing_hidden_div, strip_nav_aria_labels,
                           quote_urls, unquote_urls,
-                          fix_mismatched_covers, qfix)
+                          fix_mismatched_covers, qfix,
+                          remove_spaces_from_names, OPFNS)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -385,6 +386,100 @@ class QfixBrokenXhtmlTest(unittest.TestCase):
                                '<body><p a=1>a</p></body></html>')
         self.assertNotIn('CRITICAL', out)
         self.assertIn('File skipped: t.xhtml. NOT well formed', out)
+
+
+class RemoveSpacesFromNamesTest(unittest.TestCase):
+
+    FILES = {
+        'Text/CZ 1.xhtml': '<a href="CZ%202.xhtml#p">2</a>'
+                           '<img src="../Images/a%20b.jpg"/>'
+                           '<a href="http://x.pl/a%20b.jpg">www</a>'
+                           '<a href="#top">top</a>',
+        'Text/CZ 2.xhtml': "<a href='CZ 1.xhtml'>1</a>"
+                           '<div style="background: url(\'../Images/a b.jpg'
+                           '\')"/><a href="../Text%20Files/x.xhtml">x</a>',
+        'Text/CZ_1.xhtml': '<a href="CZ%201.xhtml">taken</a>',
+        'Text Files/x.xhtml': '<img src="../Images/c.jpg"/>'
+                              '<a href="y.xhtml#n">y</a>'
+                              '<a href="../Text/CZ%201.xhtml">1</a>',
+        'Text Files/y.xhtml': '<p>y</p>',
+        'Styles/s.css': 'p { background: url("../Images/a b.jpg") }',
+        'Images/a b.jpg': 'jpg',
+        'Images/c.jpg': 'jpg',
+        'toc.ncx': '<ncx><navMap><content src="Text/CZ%201.xhtml#t"/>'
+                   '<content src="Text%20Files/x.xhtml"/></navMap></ncx>',
+    }
+    TYPES = {'.xhtml': 'application/xhtml+xml', '.css': 'text/css',
+             '.jpg': 'image/jpeg', '.ncx': 'application/x-dtbncx+xml'}
+
+    def test_rename_and_change_references(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in self.FILES.items():
+                os.makedirs(os.path.dirname(os.path.join(d, name)),
+                            exist_ok=True)
+                with open(os.path.join(d, name), 'w', encoding='utf-8') as f:
+                    f.write(text)
+            opf = etree.fromstring(
+                '<package xmlns="http://www.idpf.org/2007/opf"><manifest>%s'
+                '</manifest><guide><reference type="text" href="Text/CZ 1.'
+                'xhtml#t"/></guide></package>' % ''.join(
+                    '<item id="i%d" href="%s" media-type="%s"/>' % (
+                        n, name, self.TYPES[os.path.splitext(name)[1]])
+                    for n, name in enumerate(self.FILES))).getroottree()
+            with redirect_stdout(io.StringIO()) as out:
+                remove_spaces_from_names(opf, d)
+            files = {}
+            for root, dirs, names in os.walk(d):
+                for name in names:
+                    path = os.path.join(root, name)
+                    with open(path, encoding='utf-8') as f:
+                        files[os.path.relpath(path, d)] = f.read()
+        self.assertIn('names of 5 files', out.getvalue())
+        self.assertEqual(sorted(files), [
+            'Images/a_b.jpg', 'Images/c.jpg', 'Styles/s.css',
+            'Text/CZ_1.xhtml', 'Text/CZ_1_2.xhtml', 'Text/CZ_2.xhtml',
+            'Text_Files/x.xhtml', 'Text_Files/y.xhtml', 'toc.ncx'])
+        self.assertEqual(
+            opf.xpath('//opf:item/@href', namespaces=OPFNS),
+            ['Text/CZ_1_2.xhtml', 'Text/CZ_2.xhtml', 'Text/CZ_1.xhtml',
+             'Text_Files/x.xhtml', 'Text_Files/y.xhtml', 'Styles/s.css',
+             'Images/a_b.jpg', 'Images/c.jpg', 'toc.ncx'])
+        self.assertEqual(opf.xpath('//opf:reference/@href',
+                                   namespaces=OPFNS), ['Text/CZ_1_2.xhtml#t'])
+        self.assertEqual(files['Text/CZ_1_2.xhtml'],
+                         '<a href="CZ_2.xhtml#p">2</a>'
+                         '<img src="../Images/a_b.jpg"/>'
+                         '<a href="http://x.pl/a%20b.jpg">www</a>'
+                         '<a href="#top">top</a>')
+        self.assertEqual(files['Text/CZ_2.xhtml'],
+                         "<a href='CZ_1_2.xhtml'>1</a>"
+                         '<div style="background: url(\'../Images/a_b.jpg'
+                         '\')"/><a href="../Text_Files/x.xhtml">x</a>')
+        # a file of the book with the new name keeps its own links
+        self.assertEqual(files['Text/CZ_1.xhtml'],
+                         '<a href="CZ_1_2.xhtml">taken</a>')
+        self.assertEqual(files['Text_Files/x.xhtml'],
+                         '<img src="../Images/c.jpg"/>'
+                         '<a href="y.xhtml#n">y</a>'
+                         '<a href="../Text/CZ_1_2.xhtml">1</a>')
+        self.assertEqual(files['Styles/s.css'],
+                         'p { background: url("../Images/a_b.jpg") }')
+        self.assertEqual(files['toc.ncx'],
+                         '<ncx><navMap><content src="Text/CZ_1_2.xhtml#t"/>'
+                         '<content src="Text_Files/x.xhtml"/></navMap></ncx>')
+
+    def test_names_without_spaces_untouched(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'a.xhtml'), 'w') as f:
+                f.write('<a href="a.xhtml">a</a>')
+            opf = etree.fromstring(
+                '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+                '<item id="a" href="a.xhtml" media-type="application/xhtml+'
+                'xml"/></manifest></package>').getroottree()
+            with redirect_stdout(io.StringIO()) as out:
+                remove_spaces_from_names(opf, d)
+            self.assertEqual(os.listdir(d), ['a.xhtml'])
+        self.assertEqual(out.getvalue(), '')
 
 
 class RemoveInvisibleRunsTest(unittest.TestCase):
