@@ -56,6 +56,24 @@ POLISH = {
     'Usunięte z biblioteki w trakcie pracy:',
     'Without the EPUB format (skipped):': 'Bez formatu EPUB (pominięte):',
 
+    # action.py: KFX
+    '“Make also KFX” is on in the settings, but the KFX Output plugin is '
+    'not installed or is disabled. The books will be fixed without KFX.':
+    'W ustawieniach jest włączone „Zrób też KFX”, ale wtyczka KFX Output '
+    'nie jest zainstalowana albo jest wyłączona. Książki zostaną '
+    'poprawione bez KFX.',
+    'epubQTools: fixing books and making KFX (%d)':
+    'epubQTools: poprawianie książek i robienie KFX (%d)',
+    'KFX made: %d': 'Zrobione KFX: %d',
+    'KFX was not made: Kindle Previewer was not found. Install it '
+    '(amazon.com/kindlepreviewer) and fix the books again.':
+    'KFX nie powstał: nie znaleziono programu Kindle Previewer. '
+    'Zainstaluj go (amazon.com/kindlepreviewer) i popraw książki '
+    'jeszcze raz.',
+    'EPUB saved, KFX not made (see details):':
+    'EPUB zapisany, KFX nie powstał (zob. szczegóły):',
+    'Writing the metadata to the KFX': 'Zapisywanie metadanych w KFX',
+
     # action.py: restoring the original
     'The selected books have no original saved by epubQTools.':
     'Zaznaczone książki nie mają oryginału zachowanego przez epubQTools.',
@@ -63,6 +81,7 @@ POLISH = {
     'be replaced with the original saved by epubQTools.':
     'Przywrócić oryginał w zaznaczonych książkach (%d)? Poprawiona wersja '
     'EPUB zostanie zastąpiona oryginałem zachowanym przez epubQTools.',
+    'The KFX format stays unchanged.': 'Format KFX zostaje bez zmian.',
     'epubQTools: original restored (%d)':
     'epubQTools: przywrócono oryginał (%d)',
 
@@ -158,6 +177,18 @@ POLISH = {
     'with “Add a CSS reset”.':
     'Margines jest zapisywany w resecie CSS, więc ta opcja działa tylko '
     'z „Dołącz reset CSS”.',
+    'KFX format for Kindle': 'Format KFX dla Kindle',
+    'Make also KFX (needs the KFX Output plugin and Kindle Previewer)':
+    'Zrób też KFX (wymaga wtyczki KFX Output i programu Kindle '
+    'Previewer)',
+    'After fixing, the KFX Output plugin makes the KFX format from the '
+    'fixed EPUB, with hyphenation that works on Kindle. The KFX of the '
+    'book is replaced; the EPUB in the library stays as it is. Kindle '
+    'Previewer needs about a minute or more for one book.':
+    'Po poprawieniu wtyczka KFX Output robi z poprawionego EPUB format '
+    'KFX z dzieleniem wyrazów działającym na Kindle. KFX książki zostaje '
+    'zastąpiony, EPUB w bibliotece zostaje bez zmian. Kindle Previewer '
+    'potrzebuje na jedną książkę około minuty lub więcej.',
     'Passing to Send to Kindle': 'Przekazywanie do Send to Kindle',
     'Amazon site:': 'Strona Amazona:',
     'The site of your Amazon account, where “Pass to Send to Kindle…” '

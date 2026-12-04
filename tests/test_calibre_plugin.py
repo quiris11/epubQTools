@@ -9,6 +9,7 @@ import ast
 import collections
 import importlib.util
 import inspect
+import io
 import os
 import re
 import shutil
@@ -19,6 +20,8 @@ import unittest
 import zipfile
 
 import build_calibre_plugin
+from contextlib import redirect_stdout
+
 from lib import epubqfix
 
 PLUGIN = os.path.join(os.path.dirname(os.path.dirname(
@@ -39,6 +42,8 @@ options = load('options')
 library = load('library')
 translations = load('translations')
 update = load('update')
+kfx = load('kfx')
+worker = load('worker')
 ORIG = library.ORIGINAL_FILE
 
 
@@ -97,6 +102,18 @@ class FakeDB(object):
             del self.books[book_id][relpath]
         return dict.fromkeys(relpaths)
 
+    def embed_metadata(self, book_ids, only_fmts=None, report_error=None):
+        # the KFX metadata writer of KFX Output: the title of the library
+        for book_id in book_ids:
+            for fmt in self.books[book_id]:
+                if only_fmts is None or fmt.lower() in {
+                        f.lower() for f in only_fmts}:
+                    if b'BROKEN' in self.books[book_id][fmt]:
+                        report_error(None, fmt, 'cannot write ' + fmt)
+                        continue
+                    self.books[book_id][fmt] += (
+                        b' + ' + self.books[book_id]['title'].encode())
+
 
 class OldFakeDB(FakeDB):
     """calibre < 8: no remove_extra_files."""
@@ -118,6 +135,7 @@ class TestOptions(unittest.TestCase):
         self.assertEqual(o['skip_pages'], False)
         self.assertIsNone(o['pages'])
         self.assertEqual(options.DEFAULTS['description_pages'], False)
+        self.assertEqual(options.DEFAULTS['make_kfx'], False)
         self.assertEqual(o['del_colors'], False)
         self.assertEqual(o['del_fonts'], False)
         self.assertIsNone(o['html_margin'])
@@ -293,6 +311,26 @@ class TestLibrary(unittest.TestCase):
         self.assertEqual(db.books[1], {'title': 'A', 'EPUB': b'fix',
                                        ORIG: b'orig'})
 
+    def test_store_kfx(self):
+        """The KFX replaces the older one and gets the metadata of the
+        library; the EPUB is not changed."""
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'fix', 'KFX': b'old'}})
+        self.assertEqual(library.store_kfx(db, 1, self.fixed(b'kfx')),
+                         (True, []))
+        self.assertEqual(db.books[1], {'title': 'A', 'EPUB': b'fix',
+                                       'KFX': b'kfx + A'})
+
+    def test_store_kfx_metadata_error(self):
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'fix'}})
+        self.assertEqual(library.store_kfx(db, 1, self.fixed(b'BROKEN')),
+                         (True, ['cannot write KFX']))
+        self.assertEqual(db.books[1]['KFX'], b'BROKEN')
+
+    def test_store_kfx_book_gone(self):
+        db = FakeDB({})
+        self.assertEqual(library.store_kfx(db, 1, self.fixed(b'kfx')),
+                         (False, []))
+
     def test_restore(self):
         db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'},
                      2: {'title': 'B', 'EPUB': b'b'},
@@ -325,6 +363,271 @@ def release(tag='v1.1', zip_name='epubQTools-calibre-1.1.zip', **extra):
               'assets': [{'name': zip_name}] if zip_name else []}
     answer.update(extra)
     return answer
+
+
+CONTAINER = ('<?xml version="1.0"?><container version="1.0" xmlns="urn:'
+             'oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+             '<rootfile full-path="OEBPS/content.opf" media-type="application'
+             '/oebps-package+xml"/></rootfiles></container>')
+KFX_OPF = ('<?xml version="1.0" encoding="utf-8"?>'
+           '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" '
+           'unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/'
+           'elements/1.1/"><dc:title>T</dc:title><dc:identifier id="id">x'
+           '</dc:identifier><dc:language>%s</dc:language></metadata>'
+           '<manifest><item id="a" href="Text/a%%20b.xhtml" media-type='
+           '"application/xhtml+xml"/><item id="c" href="Text/c.xhtml" '
+           'media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx"'
+           ' media-type="application/x-dtbncx+xml"/><item id="s" href='
+           '"s.css" media-type="text/css"/></manifest><spine toc="ncx">'
+           '<itemref idref="a"/><itemref idref="c"/></spine></package>')
+KFX_NCX = ('<?xml version="1.0" encoding="utf-8"?>'
+           '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" '
+           'version="2005-1"><head/><docTitle><text>T</text></docTitle>'
+           '<navMap><navPoint id="n" playOrder="1"><navLabel><text>T</text>'
+           '</navLabel><content src="Text/c.xhtml"/></navPoint></navMap>'
+           '</ncx>')
+KFX_XHTML = ('<?xml version="1.0" encoding="utf-8"?>'
+             '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T'
+             '</title></head>%s</html>')
+POLISH_WORDS = ' '.join(['Przyszedł niespodziewanie kolorowy wieczór'] * 8)
+
+
+class FakeKfxOutput(object):
+    """cli_main of KFX Output: prints and writes like the real one."""
+
+    def __init__(self, write=True, message='Successfully converted to KFX',
+                 exception=None):
+        self.write, self.message, self.exception = write, message, exception
+        self.argv = None
+
+    def cli_main(self, argv):
+        self.argv = argv
+        print('Converting %s' % argv[1])
+        if self.write:
+            with open(argv[2], 'wb') as f:
+                f.write(b'KFX')
+        print(self.message)
+        if self.exception:
+            raise self.exception
+
+
+class TestKfx(unittest.TestCase):
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix='eqt-test-')
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def make_epub(self, name, lang, pages):
+        path = os.path.join(self.dir, name)
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('mimetype', 'application/epub+zip')
+            z.writestr('META-INF/container.xml', CONTAINER)
+            z.writestr('OEBPS/content.opf', KFX_OPF % lang)
+            z.writestr('OEBPS/toc.ncx', KFX_NCX)
+            z.writestr('OEBPS/s.css', 'body { margin: 0 }')
+            z.writestr('OEBPS/Text/a b.xhtml', KFX_XHTML % pages[0])
+            z.writestr('OEBPS/Text/c.xhtml', KFX_XHTML % pages[1])
+        return path
+
+    def read(self, path):
+        with zipfile.ZipFile(path) as z:
+            return {i.filename: (z.read(i).decode(), i.compress_type)
+                    for i in z.infolist()}, z.namelist()
+
+    def test_kindle_has_language(self):
+        for lang in ('en', 'en-US', 'EN-us', 'de', 'deu', 'spa', 'es-ES',
+                     'fr', 'it', 'ja', 'la', 'he', 'und'):
+            self.assertTrue(kfx.kindle_has_language(lang), lang)
+        for lang in ('pl', 'pl-PL', 'pol', 'cs', 'ces', 'hu', 'ro', 'ko',
+                     '', None):
+            self.assertFalse(kfx.kindle_has_language(lang), lang)
+
+    def test_text_in_english(self):
+        self.assertTrue(kfx.text_in_english('pl', True))
+        self.assertTrue(kfx.text_in_english('pl-PL', True))
+        self.assertFalse(kfx.text_in_english('pl', False))
+        self.assertFalse(kfx.text_in_english('en', True))
+        self.assertFalse(kfx.text_in_english('de', True))
+        # the lists of the installed KFX Output
+        self.assertFalse(kfx.text_in_english('pl', True, {'pl'}, {}))
+
+    def test_kindle_languages(self):
+        # from the installed KFX Output (in calibre) or the copies
+        languages, fixups = kfx.kindle_languages()
+        self.assertIn('en', languages)
+        self.assertNotIn('pl', languages)
+        self.assertEqual(fixups.get('pol'), 'pl')
+
+    def test_body_in_english(self):
+        en = '<body xml:lang="en" lang="en">'
+        for body, expected in (
+                ('<body>', en),
+                ('<body >', en),
+                ('<body class="x" xml:lang="pl-PL" lang=\'pl\'>',
+                 '<body class="x" xml:lang="en" lang="en">'),
+                ('<body\n  id="a"\n lang="pl">',
+                 '<body\n  id="a" xml:lang="en" lang="en">'),
+                ('<body title="a > b">',
+                 '<body title="a > b" xml:lang="en" lang="en">')):
+            self.assertEqual(kfx.body_in_english(
+                '<head/>%s<p lang="pl">a</p></body>' % body),
+                '<head/>%s<p lang="pl">a</p></body>' % expected, body)
+        self.assertEqual(kfx.body_in_english('<svg><g/></svg>'),
+                         '<svg><g/></svg>')
+        self.assertEqual(kfx.body_in_english('<bodyx><body>'),
+                         '<bodyx>' + en)
+
+    def test_copy_for_kfx(self):
+        epub = self.make_epub('b.epub', 'pl', (
+            '<body lang="pl"><p>a</p></body>', '<body><p>c</p></body>'))
+        self.assertEqual(kfx.book_language(epub), 'pl')
+        copy = os.path.join(self.dir, 'copy.epub')
+        kfx.copy_for_kfx(epub, copy, True)
+        before, _ = self.read(epub)
+        after, names = self.read(copy)
+        self.assertEqual(names[0], 'mimetype')
+        self.assertEqual(after['mimetype'],
+                         ('application/epub+zip', zipfile.ZIP_STORED))
+        self.assertEqual(sorted(after), sorted(before))
+        self.assertIn('<body xml:lang="en" lang="en"><p>a</p>',
+                      after['OEBPS/Text/a b.xhtml'][0])
+        self.assertIn('<body xml:lang="en" lang="en"><p>c</p>',
+                      after['OEBPS/Text/c.xhtml'][0])
+        for name in ('OEBPS/content.opf', 'OEBPS/toc.ncx', 'OEBPS/s.css',
+                     'META-INF/container.xml'):
+            self.assertEqual(after[name][0], before[name][0], name)
+
+    def test_copy_for_kfx_not_english(self):
+        epub = self.make_epub('b.epub', 'en', (
+            '<body lang="en"><p>a</p></body>', '<body><p>c</p></body>'))
+        copy = os.path.join(self.dir, 'copy.epub')
+        kfx.copy_for_kfx(epub, copy, False)
+        before, _ = self.read(epub)
+        after, names = self.read(copy)
+        self.assertEqual(names[0], 'mimetype')
+        self.assertEqual({k: v[0] for k, v in after.items()},
+                         {k: v[0] for k, v in before.items()})
+
+    def test_polish_book_fixed_by_qfix(self):
+        """The language of the book on a wrapper of the page and on every
+        paragraph is removed by qfix, so the copy for KFX has only "en" of
+        body; a Polish word in a German quote keeps its language."""
+        epub = self.make_epub('b.epub', 'pl-PL', (
+            '<body><div xml:lang="pl-PL" lang="pl-PL"><p xml:lang="pl-PL" '
+            'lang="pl-PL">%s</p><blockquote xml:lang="de" lang="de"><p>Ich '
+            'fahre nach <span xml:lang="pl" lang="pl">Warszawa</span></p>'
+            '</blockquote></div></body>' % POLISH_WORDS,
+            '<body xml:lang="pl"><p lang="pl-PL">%s</p></body>' %
+            POLISH_WORDS))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            epubqfix.qfix(self.dir, 'b.epub', os.path.join(self.dir, 'MOH'),
+                          True, False, None, False, True, False, False,
+                          False, False, None, True, False)
+        fixed = os.path.join(self.dir, 'MOH', 'b_moh.epub')
+        self.assertTrue(os.path.isfile(fixed), out.getvalue())
+        lang = kfx.book_language(fixed)
+        self.assertEqual(lang.split('-')[0], 'pl')
+        self.assertTrue(kfx.text_in_english(lang, True))
+        copy = os.path.join(self.dir, 'copy.epub')
+        kfx.copy_for_kfx(fixed, copy, True)
+        after, _ = self.read(copy)
+        for name in ('OEBPS/Text/a_b.xhtml', 'OEBPS/Text/c.xhtml'):
+            self.assertIn('\u00ad', after[name][0])     # hyphenated
+        # every page, also the table of contents added by qfix
+        pages = [after[n][0] for n in after if n.endswith('.xhtml')]
+        self.assertEqual(len(pages), 3)
+        langs = re.findall(r'<(\w+)[^>]*?\slang="([^"]*)"', ''.join(pages))
+        self.assertEqual(sorted(langs), sorted(
+            [('body', 'en')] * 3 + [('blockquote', 'de'), ('span', 'pl')]))
+        # the language of the book stays
+        self.assertIn('<dc:language>pl</dc:language>',
+                      after['OEBPS/content.opf'][0])
+
+    def test_kfx_problem(self):
+        self.assertIsNone(kfx.kfx_problem(
+            'Converting x\nSuccessfully converted to KFX\n', True))
+        self.assertEqual(kfx.kfx_problem('Converting x\n', False),
+                         kfx.FAILED)
+        self.assertEqual(kfx.kfx_problem(
+            'WARNING: a\nERROR: Missing x\nSuccessfully converted to KFX\n',
+            True), kfx.FAILED)
+        self.assertEqual(kfx.kfx_problem('EXCEPTION: x\n', True),
+                         kfx.FAILED)
+        self.assertIsNone(kfx.kfx_problem('Text with ERROR: inside\n', True))
+        self.assertEqual(kfx.kfx_problem(
+            'ERROR: Conversion error: Amazon Kindle Previewer was not found. '
+            'That program must be installed…', False),
+            kfx.NO_KINDLE_PREVIEWER)
+
+    def run_fake(self, plugin):
+        out = os.path.join(self.dir, 'b.kfx')
+        original = kfx.kfx_output
+        kfx.kfx_output = lambda: plugin
+        try:
+            problem, log = kfx.run_kfx_output('in.epub', out)
+        finally:
+            kfx.kfx_output = original
+        return problem, log, os.path.isfile(out)
+
+    def test_run_kfx_output(self):
+        plugin = FakeKfxOutput()
+        problem, log, made = self.run_fake(plugin)
+        self.assertEqual((problem, made), (None, True))
+        self.assertEqual(plugin.argv, ['calibre-debug', 'in.epub',
+                                       os.path.join(self.dir, 'b.kfx')])
+        self.assertIn('Successfully converted to KFX', log)
+
+    def test_run_kfx_output_errors(self):
+        # KFX written in spite of an error: removed
+        problem, log, made = self.run_fake(FakeKfxOutput(
+            message='ERROR: Missing resource'))
+        self.assertEqual((problem, made), (kfx.FAILED, False))
+        problem, log, made = self.run_fake(FakeKfxOutput(
+            write=False, exception=Exception(
+                'Conversion error: Amazon Kindle Previewer was not found.')))
+        self.assertEqual((problem, made), (kfx.NO_KINDLE_PREVIEWER, False))
+        self.assertIn('ERROR: Conversion error', log)
+        problem, log, made = self.run_fake(FakeKfxOutput(
+            write=False, exception=SystemExit(2)))
+        self.assertEqual((problem, made), (kfx.FAILED, False))
+        problem, log, made = self.run_fake(None)
+        self.assertEqual((problem, made), (kfx.FAILED, False))
+        self.assertIn('not installed or is disabled', log)
+
+    def test_make_book_kfx(self):
+        """The worker gives KFX Output the copy with "en" for a Polish
+        book and the fixed EPUB as it is for an English one."""
+        seen = []
+
+        def run(copy, out):
+            with zipfile.ZipFile(copy) as z:
+                seen.append(z.read('OEBPS/Text/c.xhtml').decode())
+            with open(out, 'wb') as f:
+                f.write(b'KFX')
+            return None, 'Successfully converted to KFX\n'
+        original = kfx.run_kfx_output
+        kfx.run_kfx_output = run
+        self.addCleanup(setattr, kfx, 'run_kfx_output', original)
+        for lang, english in (('pl', True), ('en', False)):
+            epub = self.make_epub(lang + '.epub', lang, (
+                '<body><p>a</p></body>', '<body><p>c</p></body>'))
+            problem, log = worker.make_book_kfx(
+                kfx, epub, True, kfx.KINDLE_LANGUAGES, kfx.LANGUAGE_FIXUPS)
+            self.assertIsNone(problem)
+            self.assertEqual('lang="en"' in seen[-1], english, lang)
+            self.assertEqual('marked as English' in log, english, lang)
+            self.assertTrue(os.path.isfile(os.path.join(
+                self.dir, lang + '.kfx')))
+
+    def test_make_book_kfx_broken_epub(self):
+        epub = os.path.join(self.dir, 'x.epub')
+        with open(epub, 'wb') as f:
+            f.write(b'not a zip')
+        problem, log = worker.make_book_kfx(
+            kfx, epub, True, kfx.KINDLE_LANGUAGES, kfx.LANGUAGE_FIXUPS)
+        self.assertEqual(problem, kfx.FAILED)
+        self.assertIn('ERROR: the EPUB cannot be read', log)
 
 
 class TestUpdate(unittest.TestCase):
@@ -433,7 +736,7 @@ class TestBuild(unittest.TestCase):
             self.assertEqual(sorted(z.namelist()), sorted(names))
         for name in ('__init__.py', 'action.py', 'config.py', 'library.py',
                      'options.py', 'sendtokindle.py', 'translations.py',
-                     'update.py', 'worker.py',
+                     'update.py', 'worker.py', 'kfx.py',
                      'plugin-import-name-epubqtools.txt', 'NOTICE',
                      'LICENSE', 'licenses/GPL-3.0.txt',
                      'licenses/LGPL-3.0.txt',

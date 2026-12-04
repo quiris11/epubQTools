@@ -121,6 +121,27 @@ def store_fixed(db, book_id, fixed_path):
     return db.add_format(book_id, 'EPUB', fixed_path, run_hooks=False)
 
 
+def store_kfx(db, book_id, kfx_path):
+    """Make kfx_path the KFX format of the book (an older KFX is replaced)
+    and write the metadata of the library (title, authors, cover…) into
+    it, with the KFX metadata writer of KFX Output: KFX Output takes them
+    from the EPUB, which calibre does not update when they are changed in
+    the library. Return (saved, errors): errors - messages of writing the
+    metadata (the KFX is saved anyway). saved is False if the book is
+    gone."""
+    if not db.has_id(book_id):
+        return False, []
+    if not db.add_format(book_id, 'KFX', kfx_path, run_hooks=False):
+        return False, []
+    errors = []
+
+    def report_error(mi, fmt, tb):
+        errors.append(tb)
+    db.embed_metadata((book_id,), only_fmts=('KFX',),
+                      report_error=report_error)
+    return True, errors
+
+
 def restore_original(db, book_id, work_dir):
     """Replace the EPUB with the saved original, which is removed (the data
     file only in calibre 8.0 and newer, which can remove data files). False

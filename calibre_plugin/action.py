@@ -4,9 +4,9 @@
 # Copyright © Robert Błaut. See NOTICE for more information.
 #
 
-"""Toolbar button of the plugin: fix the selected books (default action),
-restore the originals, pass the fixed books to Send to Kindle, settings,
-a new version on GitHub."""
+"""Toolbar button of the plugin: fix the selected books (default action)
+and make their KFX (setting), restore the originals, pass the fixed books
+to Send to Kindle, settings, a new version on GitHub."""
 
 import shutil
 import threading
@@ -24,7 +24,7 @@ from . import update
 from .config import (check_updates, current_settings, kindle_site,
                      save_update_state, update_state)
 from .library import (copy_books, copy_fixed_books, has_original,
-                      restore_original, store_fixed)
+                      restore_original, store_fixed, store_kfx)
 from .options import send_to_kindle_url
 from .translations import tr
 
@@ -159,8 +159,17 @@ class EpubQToolsAction(InterfaceAction):
             return error_dialog(self.gui, TITLE,
                                 tr('No book is selected.'), show=True)
         db = self.gui.current_db.new_api
-        work_dir = PersistentTemporaryDirectory('_epubqtools')
         settings = current_settings()
+        if settings['make_kfx']:
+            from .kfx import kfx_output
+            if kfx_output() is None:
+                warning_dialog(
+                    self.gui, TITLE,
+                    tr('“Make also KFX” is on in the settings, but the KFX '
+                       'Output plugin is not installed or is disabled. The '
+                       'books will be fixed without KFX.'), show=True)
+                settings = dict(settings, make_kfx=False)
+        work_dir = PersistentTemporaryDirectory('_epubqtools')
         books, skipped = copy_books(
             db, book_ids, work_dir,
             with_pages=settings['page_list'] and settings['description_pages'])
@@ -175,7 +184,9 @@ class EpubQToolsAction(InterfaceAction):
             args=['calibre_plugins.epubqtools.worker', 'fix_books',
                   (self.interface_action_base_plugin.plugin_path, books,
                    settings)],
-            description=tr('epubQTools: fixing books (%d)') % len(books))
+            description=(tr('epubQTools: fixing books and making KFX (%d)')
+                         if settings['make_kfx'] else
+                         tr('epubQTools: fixing books (%d)')) % len(books))
         job.epubqtools = {'library_id': self.gui.current_db.library_id,
                           'work_dir': work_dir, 'skipped': skipped}
         self.gui.status_bar.show_message(
@@ -206,11 +217,21 @@ class EpubQToolsAction(InterfaceAction):
                 saved.append(r)
             else:
                 gone.append(r)
+        kfx_made, kfx_failed, no_previewer = self.store_kfx(db, saved)
         if saved:
             self.refresh([r['id'] for r in saved])
         problems = [r for r in saved if r['problems']]
         lines = [tr('Fixed: %d of %d') % (len(saved),
                                           len(results) + len(skipped))]
+        if kfx_made:
+            lines.append(tr('KFX made: %d') % len(kfx_made))
+        if no_previewer:
+            lines += ['', tr('KFX was not made: Kindle Previewer was not '
+                             'found. Install it (amazon.com/kindlepreviewer) '
+                             'and fix the books again.')]
+        if kfx_failed:
+            lines += ['', tr('EPUB saved, KFX not made (see details):'),
+                      titles(kfx_failed)]
         if problems:
             lines += ['', tr('Saved, but with problems (see details):'),
                       titles(problems)]
@@ -226,10 +247,34 @@ class EpubQToolsAction(InterfaceAction):
                       '\n'.join('  • ' + t for t in skipped)]
         details = '\n\n'.join('=== %s ===\n%s' % (r['title'], r['log'].strip())
                               for r in results)
-        dialog = (warning_dialog if problems or failed or gone or skipped
-                  else info_dialog)
+        dialog = (warning_dialog if problems or failed or gone or skipped or
+                  kfx_failed or no_previewer else info_dialog)
         dialog(self.gui, TITLE, '\n'.join(lines), det_msg=details,
                show=True, show_copy_button=True)
+
+    def store_kfx(self, db, saved):
+        """Save the KFX of the saved books. Return (made, failed,
+        no_previewer): failed - books with KFX Output errors, without
+        the ones not tried because Kindle Previewer is missing."""
+        from .kfx import FAILED, NO_KINDLE_PREVIEWER, NOT_TRIED
+        made, failed, no_previewer = [], [], False
+        for r in saved:
+            problem = r.get('kfx_problem')
+            if r.get('kfx'):
+                stored, errors = store_kfx(db, r['id'], r['kfx'])
+                if errors:
+                    r['log'] += ('\n--- %s ---\n' % tr(
+                        'Writing the metadata to the KFX') +
+                        '\n'.join(errors))
+                if stored:
+                    made.append(r)
+                else:
+                    problem = FAILED
+            if problem in (NO_KINDLE_PREVIEWER, NOT_TRIED):
+                no_previewer = True
+            elif problem == FAILED:
+                failed.append(r)
+        return made, failed, no_previewer
 
     def restore_selected(self):
         book_ids = self.selected_ids()
@@ -240,11 +285,12 @@ class EpubQToolsAction(InterfaceAction):
                 self.gui, TITLE,
                 tr('The selected books have no original saved by '
                    'epubQTools.'), show=True)
-        if not question_dialog(
-                self.gui, TITLE,
-                tr('Restore the original in the selected books (%d)? The '
-                   'fixed EPUB will be replaced with the original saved '
-                   'by epubQTools.') % len(with_original)):
+        question = tr('Restore the original in the selected books (%d)? The '
+                      'fixed EPUB will be replaced with the original saved '
+                      'by epubQTools.') % len(with_original)
+        if any(db.has_format(i, 'KFX') for i in with_original):
+            question += '\n\n' + tr('The KFX format stays unchanged.')
+        if not question_dialog(self.gui, TITLE, question):
             return
         work_dir = PersistentTemporaryDirectory('_epubqtools')
         try:

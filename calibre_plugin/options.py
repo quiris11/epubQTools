@@ -29,6 +29,8 @@ DEFAULTS = {
     'description_pages': False,     # only in the plugin: the number of
                                     # pages from the description of the
                                     # book (LubimyCzytac metadata plugin)
+    'make_kfx': False,              # only in the plugin: also the KFX
+                                    # format with the KFX Output plugin
 }
 
 

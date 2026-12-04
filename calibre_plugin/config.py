@@ -136,6 +136,20 @@ class ConfigWidget(QWidget):
         bl.addWidget(self.description_pages)
         right.addWidget(box)
 
+        box = QGroupBox(tr('KFX format for Kindle'), self)
+        bl = QVBoxLayout(box)
+        self.make_kfx = QCheckBox(
+            tr('Make also KFX (needs the KFX Output plugin and Kindle '
+               'Previewer)'), box)
+        self.make_kfx.setToolTip(
+            tr('After fixing, the KFX Output plugin makes the KFX format '
+               'from the fixed EPUB, with hyphenation that works on Kindle. '
+               'The KFX of the book is replaced; the EPUB in the library '
+               'stays as it is. Kindle Previewer needs about a minute or '
+               'more for one book.'))
+        bl.addWidget(self.make_kfx)
+        right.addWidget(box)
+
         box = QGroupBox(tr('Passing to Send to Kindle'), self)
         bl = QHBoxLayout(box)
         bl.addWidget(QLabel(tr('Amazon site:'), box))
@@ -224,6 +238,7 @@ class ConfigWidget(QWidget):
         self.page_list.setChecked(s['page_list'])
         self.description_pages.setChecked(s['description_pages'])
         self.description_pages.setEnabled(s['page_list'])
+        self.make_kfx.setChecked(s['make_kfx'])
 
     def update_margin(self):
         """The margin only with the CSS reset (qfix writes it there)."""
@@ -245,6 +260,7 @@ class ConfigWidget(QWidget):
                             if self.use_margin.isChecked() else None),
             'page_list': self.page_list.isChecked(),
             'description_pages': self.description_pages.isChecked(),
+            'make_kfx': self.make_kfx.isChecked(),
         })
 
     def save_settings(self):
