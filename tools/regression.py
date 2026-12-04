@@ -401,9 +401,10 @@ def cmd_compare(o):
 # ------------------------------------------------------------------ main
 
 def main(argv=None):
+    doc = __doc__ or ''  # None under python -OO (e.g. calibre-debug)
     p = argparse.ArgumentParser(
-        description=__doc__.split('\n\n')[0],
-        epilog='\n\n'.join(__doc__.split('\n\n')[1:]),
+        description=doc.split('\n\n')[0],
+        epilog='\n\n'.join(doc.split('\n\n')[1:]),
         formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='command', required=True)
     r = sub.add_parser('run', help='process the books with both versions')

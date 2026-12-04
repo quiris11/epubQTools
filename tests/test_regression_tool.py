@@ -8,6 +8,7 @@ import importlib.util
 import io
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -35,6 +36,12 @@ for f in sorted(os.listdir('.')):
                 z.writestr(n, src.read(n).replace(b'MARK', mark.encode()))
         print('done ' + f)
 '''
+
+# under calibre-debug sys.executable is calibre-debug itself, which cannot
+# run a Python program, so the tool cannot start the versions it compares
+NO_PYTHON = unittest.skipIf(
+    getattr(sys, 'frozen', False),
+    'sys.executable cannot run Python programs (calibre-debug)')
 
 
 def write_epub(path, text):
@@ -108,6 +115,7 @@ class RegressionToolTest(unittest.TestCase):
         k, a, b = regression.first_difference('abcdef', 'abcXef', width=4)
         self.assertEqual((k, a, b), (3, 'bcde', 'bcXe'))
 
+    @NO_PYTHON
     def test_run_and_compare(self):
         self.books()
         fake_program(self.path('old'), 'one')
@@ -137,6 +145,7 @@ class RegressionToolTest(unittest.TestCase):
         self.assertIn('    2  same\n', out)
         self.assertIn('    1  without output in both, same messages\n', out)
 
+    @NO_PYTHON
     def test_resume_processes_only_what_is_missing(self):
         self.books()
         fake_program(self.path('old'), 'one')
