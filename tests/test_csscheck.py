@@ -8,7 +8,8 @@ import io
 import unittest
 
 from lib.csscheck import (check_css, class_rules, fix_missing_semicolons,
-                          fix_property_typos, fix_unusual_spaces, remove_class_rules,
+                          fix_property_typos, fix_unusual_spaces,
+                          is_inert_class, remove_class_rules,
                           remove_page_descriptors, remove_src_descriptors)
 
 NBSP = ' '
@@ -241,6 +242,32 @@ class ClassRulesTest(unittest.TestCase):
                         '@supports (x: y) { @media all { .e { all: unset '
                         '} } }'),
             ([(None, {'c'}, [])], {'a', 'c', 'd', 'e'}))
+
+
+class IsInertClassTest(unittest.TestCase):
+    NAME = 'mbp_pagebreak'
+
+    def test_inert(self):
+        for css in ('p { margin: 0 }',
+                    '.mbp_pagebreak { display: block; margin: 0; }',
+                    'div.mbp_pagebreak { display: block; line-height: 1.4;'
+                    ' margin: 0 } p { color: red }',
+                    '.mbp_pagebreak, h1 { margin-top: 0 }'):
+            self.assertTrue(is_inert_class(css, self.NAME), css)
+
+    def test_not_inert(self):
+        for css in ('.mbp_pagebreak { page-break-after: always; margin: 0;'
+                    ' display: block; }',
+                    '.mbp_pagebreak { display: block; height: 1em }',
+                    '.mbp_pagebreak { display: inline-block }',
+                    '.mbp_pagebreak { border-top: 1px solid }',
+                    '.mbp_pagebreak + p { margin-top: 2em }',
+                    'p.mbp_pagebreak { margin: 0 }',
+                    '.x.mbp_pagebreak { margin: 0 }',
+                    '@media print { .mbp_pagebreak { break-after: page } }',
+                    '.mbp_pagebreak { margin: 0; &::after { content: "*" }'
+                    ' }'):
+            self.assertFalse(is_inert_class(css, self.NAME), css)
 
 
 if __name__ == '__main__':

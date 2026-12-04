@@ -792,6 +792,48 @@ def class_rules(css_text):
     return rules, uncertain
 
 
+# properties that do not show an empty block (no height, border etc.)
+INERT_PROPERTIES = {'margin', 'margin-top', 'margin-bottom', 'margin-left',
+                    'margin-right', 'line-height'}
+
+
+def is_inert_class(css_text, name):
+    """True when the rules with the class name can't show an empty div of
+    the class: they are top-level rules for ".NAME" or "div.NAME" alone
+    with only "display: block" and the properties in INERT_PROPERTIES.
+    False when the class is used in any other rule (e.g. with a page break,
+    in another selector, in an at-rule or nested)."""
+    if name not in css_text:
+        return True
+    for rule in tinycss2.parse_stylesheet(css_text, skip_whitespace=True,
+                                          skip_comments=True):
+        if isinstance(rule, AtRule):
+            if rule.content is not None and \
+                    name in tinycss2.serialize(rule.content):
+                return False
+            continue
+        if not isinstance(rule, QualifiedRule):
+            if name in tinycss2.serialize([rule]):
+                return False
+            continue
+        used = [s for s in _split_selectors(rule.prelude)
+                if name in tinycss2.serialize(s)]
+        if not used:
+            continue
+        if any(_compound_selector(s) not in ((None, {name}), ('div', {name}))
+               for s in used):
+            return False
+        content = tinycss2.parse_blocks_contents(
+            rule.content, skip_whitespace=True, skip_comments=True)
+        if any(not isinstance(d, Declaration) for d in content):
+            return False
+        for prop, value, _ in _declarations(rule.content):
+            if not (prop in INERT_PROPERTIES or
+                    (prop == 'display' and value.lower() == 'block')):
+                return False
+    return True
+
+
 def remove_class_rules(css_text, names):
     """Remove the rules whose every selector uses one of the class names
     (e.g. ".NAME", "div.NAME", ".a .NAME", ".NAME, .NAME2 p") and remove

@@ -46,7 +46,8 @@ from lib.epubqfix import (pack_epub, repair_epub_structure,
                           is_wolnelektury_book, most_common, resolve_href, remove_orphan_refining_metas,
                           remove_css_colors,
                           move_metadata_namespaces,
-                          remove_amzn_attributes,
+                          remove_amzn_attributes, remove_kindle_leftovers,
+                          kindle_pagebreak_keep_ids,
                           remove_thin_spaces_after_spaces,
                           remove_invisible_runs,
                           remove_url_line_breaks,
@@ -625,6 +626,115 @@ class RemoveAmznAttributesTest(unittest.TestCase):
                          '<html xmlns="http://www.w3.org/1999/xhtml">'
                          '<body><p id="p1">Text</p><!-- note --></body>'
                          '</html>')
+
+
+class RemoveKindleLeftoversTest(unittest.TestCase):
+    def remove(self, body, pagebreak_ids=None, head=''):
+        tree = etree.fromstring(
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head>%s</head>'
+            '<body>%s</body></html>' % (head, body))
+        n = remove_kindle_leftovers(tree, pagebreak_ids)
+        body = etree.tostring(tree[1], encoding='unicode')
+        return n, body.replace(' xmlns="http://www.w3.org/1999/xhtml"', '')
+
+    def test_amzn_removed_elements(self):
+        n, body = self.remove(
+            '<p>A</p><data-AmznRemoved><span data-AmznRnd="1"/><span '
+            'data-AmznRnd="2"></span></data-AmznRemoved> <p>B</p>'
+            '<data-amznremoved id="filepos116"><span data-amznrnd="1"/>'
+            '</data-amznremoved><p>C</p>')
+        self.assertEqual(n, (2, 0, 0))
+        self.assertEqual(body, '<body><p>A</p> <p>B</p>'
+                               '<div id="filepos116"/><p>C</p></body>')
+
+    def test_amzn_removed_element_with_id_in_paragraph(self):
+        n, body = self.remove('<p>A<data-AmznRemoved id="x"/>B</p>')
+        self.assertEqual(n, (1, 0, 0))
+        self.assertEqual(body, '<body><p>A<span id="x"/>B</p></body>')
+
+    def test_amzn_removed_element_with_text_kept(self):
+        for inner in ('text', '<span>text</span>', '<img src="a.jpg"/>'):
+            source = '<data-AmznRemoved>%s</data-AmznRemoved>' % inner
+            n, body = self.remove(source)
+            self.assertEqual(n, (0, 0, 0), inner)
+            self.assertIn(source, body)
+
+    def test_attributes(self):
+        n, body = self.remove(
+            '<h1 data-guide-type="toc" data-AmznRemoved="x" class="c">T</h1>'
+            '<p data-AmznRnd="3" data-other="y">A</p>')
+        self.assertEqual(n, (0, 3, 0))
+        self.assertEqual(body, '<body><h1 class="c">T</h1>'
+                               '<p data-other="y">A</p></body>')
+
+    def test_pagebreaks(self):
+        source = ('<p>A</p><div class="mbp_pagebreak" id="calibre_pb_0"/>'
+                  '<p>B</p><div class="mbp_pagebreak" id="toc"></div>'
+                  '<div class="mbp_pagebreak"> </div>'
+                  '<div class="mbp_pagebreak"><p>C</p></div>'
+                  '<div class="mbp_pagebreak">D</div>'
+                  '<div class="mbp_pagebreak" style="height:1em"/>'
+                  '<div class="mbp_pagebreak x"/>'
+                  '<p class="mbp_pagebreak"/>')
+        n, body = self.remove(source, {'toc'})
+        self.assertEqual(n, (0, 0, 2))
+        self.assertEqual(
+            body, '<body><p>A</p><p>B</p><div class="mbp_pagebreak" '
+                  'id="toc"/><div class="mbp_pagebreak"><p>C</p></div>'
+                  '<div class="mbp_pagebreak">D</div>'
+                  '<div class="mbp_pagebreak" style="height:1em"/>'
+                  '<div class="mbp_pagebreak x"/>'
+                  '<p class="mbp_pagebreak"/></body>')
+
+    def test_pagebreaks_kept(self):
+        source = '<p>A</p><div class="mbp_pagebreak"/><p>B</p>'
+        # without the ids (CSS rules do something) and with a <style>
+        for ids, head in ((None, ''),
+                          (set(), '<style>.mbp_pagebreak { page-break-after:'
+                                  ' always }</style>')):
+            n, body = self.remove(source, ids, head)
+            self.assertEqual(n, (0, 0, 0))
+            self.assertIn(source, body)
+
+
+class KindlePagebreakKeepIdsTest(unittest.TestCase):
+    def book(self, css):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        files = {
+            'a.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+                       '<p><a href="b.xhtml#calibre_pb_1">x</a>'
+                       '<a href=\'#p%C5%82\'>y</a></p>'
+                       '<div class="mbp_pagebreak" id="calibre_pb_0"/>'
+                       '</body></html>',
+            'b.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+                       '<div class="mbp_pagebreak" id="calibre_pb_1"/>'
+                       '</body></html>',
+            'toc.ncx': '<ncx><content src="a.xhtml#filepos7"/></ncx>',
+            'style.css': css}
+        for name, text in files.items():
+            with open(os.path.join(tmp, name), 'w', encoding='utf-8') as f:
+                f.write(text)
+        opftree = etree.ElementTree(etree.fromstring(
+            '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+            '<item href="a.xhtml" media-type="application/xhtml+xml"/>'
+            '<item href="b.xhtml" media-type="application/xhtml+xml"/>'
+            '<item href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
+            '<item href="style.css" media-type="text/css"/>'
+            '</manifest><guide><reference href="a.xhtml#start"/></guide>'
+            '</package>'))
+        return kindle_pagebreak_keep_ids(
+            opftree, tmp, [os.path.join(tmp, 'a.xhtml'),
+                           os.path.join(tmp, 'b.xhtml')])
+
+    def test_ids_of_links(self):
+        ids = self.book('.mbp_pagebreak { display: block; margin: 0 }')
+        self.assertEqual(ids, {'calibre_pb_1', 'p%C5%82', 'p\u0142',
+                               'filepos7', 'start'})
+
+    def test_page_break_in_css(self):
+        self.assertIsNone(self.book('.mbp_pagebreak { page-break-after: '
+                                    'always }'))
 
 
 class QuoteUrlsTest(unittest.TestCase):

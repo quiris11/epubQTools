@@ -33,7 +33,7 @@ from .htmlconstants import entities
 from .epubqcheck import best_cover_image_item
 from .csscheck import (class_rules, fix_missing_semicolons,
                           fix_property_typos, fix_unusual_spaces,
-                          font_face_families,
+                          font_face_families, is_inert_class,
                           remove_class_rules, remove_page_descriptors,
                           remove_src_descriptors)
 from .hyphenation import (WORD_RE, hyphenator_for, is_no_language,
@@ -3291,6 +3291,118 @@ def remove_amzn_attributes(xhtree):
     return removed
 
 
+KINDLE_PAGEBREAK = 'mbp_pagebreak'
+# elements that may hold a block (an empty div in place of a removed
+# element with an id)
+BLOCK_PARENTS = {'body', 'div', 'blockquote', 'section', 'article', 'aside',
+                 'main', 'header', 'footer', 'nav', 'li', 'td', 'th', 'dd'}
+
+
+def local_name(el):
+    """The tag of an element without its namespace."""
+    return el.tag.rsplit('}', 1)[-1]
+
+
+def remove_kindle_leftovers(xhtree, pagebreak_ids=None):
+    """Remove what conversion from Kindle formats (MOBI) leaves, invalid in
+    XHTML and doing nothing:
+    - <data-AmznRemoved> elements with only empty <span>s (an element with
+      an id, a link target, becomes an empty <div> or <span> with the id),
+    - data-amzn* (e.g. data-AmznRnd) and data-guide-type attributes,
+    - with pagebreak_ids (ids that links point to, to keep), empty
+      <div class="mbp_pagebreak"> (calibre puts one where a Kindle page
+      break was; the file is split there already) - call it only when the
+      CSS rules of the class do nothing (csscheck.is_inert_class).
+    Return the numbers of removed (elements, attributes, page breaks)."""
+    elements = attributes = pagebreaks = 0
+    for el in [e for e in xhtree.iter() if isinstance(e.tag, str) and
+               local_name(e).lower() == 'data-amznremoved']:
+        if ''.join(el.itertext()).strip() or any(
+                not isinstance(d.tag, str) or local_name(d) != 'span'
+                for d in el.iterdescendants()):
+            continue
+        parent = el.getparent()
+        if parent is None:
+            continue
+        if el.get('id'):
+            namespace = el.tag[1:].split('}')[0] if el.tag[0] == '{' else ''
+            tag = ('div' if local_name(parent).lower() in BLOCK_PARENTS
+                   else 'span')
+            new = etree.Element('{%s}%s' % (namespace, tag) if namespace
+                                else tag, id=el.get('id'))
+            new.tail = el.tail
+            parent.replace(el, new)
+        else:
+            remove_node(el)
+        elements += 1
+    for el in xhtree.iter():
+        if not isinstance(el.tag, str):
+            continue
+        for name in [n for n in el.attrib
+                     if n.lower().startswith('data-amzn') or
+                     n.lower() == 'data-guide-type']:
+            del el.attrib[name]
+            attributes += 1
+    if pagebreak_ids is not None and not any(
+            KINDLE_PAGEBREAK in ''.join(s.itertext())
+            for s in xhtree.iter('{http://www.w3.org/1999/xhtml}style',
+                                 'style')):
+        for el in [e for e in xhtree.iter() if isinstance(e.tag, str) and
+                   local_name(e) == 'div' and
+                   (e.get('class') or '').split() == [KINDLE_PAGEBREAK]]:
+            if (len(el) or (el.text or '').strip() or
+                    not set(el.attrib) <= {'class', 'id'} or
+                    el.get('id') in pagebreak_ids or
+                    el.getparent() is None):
+                continue
+            remove_node(el)
+            pagebreaks += 1
+    return elements, attributes, pagebreaks
+
+
+LINK_FRAGMENT_RE = re.compile(
+    r"""(?:href|src)\s*=\s*["'][^"'#]*#([^"']+)["']""")
+
+
+def kindle_pagebreak_keep_ids(opftree, opfdir, xhtml_files):
+    """None when the empty Kindle page break divs can't be removed (their
+    CSS rules do something, or a CSS file can't be read) or there are none;
+    otherwise the ids that links (in XHTML, NCX and OPF files) point to."""
+    texts = []
+    for xhfile in xhtml_files:
+        try:
+            with open(xhfile, 'r', encoding='utf-8', errors='replace') as f:
+                texts.append(f.read())
+        except IOError:
+            return None
+    if not any(KINDLE_PAGEBREAK in t for t in texts):
+        return None
+    for c in opftree.xpath('//opf:item[@media-type="text/css"]',
+                           namespaces=OPFNS):
+        try:
+            with open(os.path.join(opfdir, c.get('href')), 'r',
+                      encoding='utf-8') as cf:
+                if not is_inert_class(cf.read(), KINDLE_PAGEBREAK):
+                    return None
+        except (IOError, UnicodeDecodeError):
+            return None
+    for c in opftree.xpath('//opf:item[@media-type='
+                           '"application/x-dtbncx+xml"]', namespaces=OPFNS):
+        try:
+            with open(os.path.join(opfdir, c.get('href')), 'r',
+                      encoding='utf-8', errors='replace') as f:
+                texts.append(f.read())
+        except IOError:
+            pass
+    texts.append(etree.tostring(opftree, encoding='unicode'))
+    ids = set()
+    for t in texts:
+        for fragment in LINK_FRAGMENT_RE.findall(t):
+            ids.add(fragment)
+            ids.add(unquote(fragment))
+    return ids
+
+
 def fill_empty_titles(xhtree, book_title):
     """Fill empty <title> elements (invalid in XHTML) with the book title.
     Return True if any title was filled."""
@@ -3413,6 +3525,24 @@ def print_hidden_divs(hidden_divs):
         print('* Removed hidden divs from %d %s%s' %
               (count, 'file' if count == 1 else 'files',
                ': ' + with_decoded(text) if text else ''))
+
+
+def print_kindle_leftovers(counts):
+    """Print one line with the numbers of the removed Kindle leftovers
+    (remove_kindle_leftovers)."""
+    elements, attributes, pagebreaks = counts
+    parts = []
+    if elements:
+        parts.append('%d <data-AmznRemoved> %s' % (
+            elements, 'element' if elements == 1 else 'elements'))
+    if attributes:
+        parts.append('%d data-amzn*/data-guide-type %s' % (
+            attributes, 'attribute' if attributes == 1 else 'attributes'))
+    if pagebreaks:
+        parts.append('%d empty mbp_pagebreak %s' % (
+            pagebreaks, 'div' if pagebreaks == 1 else 'divs'))
+    if parts:
+        print('* Removed Kindle leftovers: ' + ', '.join(parts))
 
 
 def used_classes(xhtml_files):
@@ -4542,7 +4672,8 @@ def skip_not_well_formed(xhfile, e):
 def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        is_reset_css, opf_dir_abs, is_xml_ext_fixed, book_lang,
                        dont_hyph_headers, hidden_divs, hidden_classes,
-                       class_styles, thin_space_files, invisible_runs):
+                       class_styles, thin_space_files, invisible_runs,
+                       kindle_leftovers=None, pagebreak_ids=None):
     global qfixerr
     try:
         with open(xhfile, 'r', encoding='utf-8') as content_file:
@@ -4624,6 +4755,11 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
     if removed:
         print('* Removed %d amzn-* attributes from "%s"' %
               (removed, os.path.basename(xhfile)))
+
+    removed = remove_kindle_leftovers(xhtree, pagebreak_ids)
+    if kindle_leftovers is not None:
+        for i, n in enumerate(removed):
+            kindle_leftovers[i] += n
 
     moved = move_head_elements_from_body(xhtree)
     if moved:
@@ -4873,13 +5009,17 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     class_styles = find_class_styles(opftree, opf_dir_abs)
     thin_space_files = []
     invisible_runs = {}
+    kindle_leftovers = [0, 0, 0]
+    pagebreak_ids = kindle_pagebreak_keep_ids(opftree, opf_dir_abs,
+                                              _xhtml_files)
     for s in _xhtml_files:
         process_xhtml_file(s, opftree, link_reset_css, skip_hyph, opf_dir_abs,
                            is_reset_css, opf_dir_abs, is_xml_ext_fixed,
                            book_lang, dont_hyph_headers, hidden_divs,
                            hidden_classes, class_styles, thin_space_files,
-                           invisible_runs)
+                           invisible_runs, kindle_leftovers, pagebreak_ids)
     print_hidden_divs(hidden_divs)
+    print_kindle_leftovers(kindle_leftovers)
     if thin_space_files:
         print('* Removed thin spaces after spaces in %d %s' %
               (len(thin_space_files),
@@ -4918,6 +5058,8 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
                      set(MARKED_CLASSES))
     if is_fund_removed:
         extra_classes.add('fundraising')
+    if kindle_leftovers[2]:
+        extra_classes.add(KINDLE_PAGEBREAK)
     if extra_classes:
         used = used_classes(_xhtml_files)
         if used is not None:
