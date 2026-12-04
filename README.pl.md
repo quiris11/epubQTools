@@ -11,7 +11,8 @@ wszystkim na czytnikach Kindle (Send to Kindle).
 
 ## Co robi
 * poprawia błędy, które psują czytanie: zepsute style, okładki, linki, puste
-  tytuły, spis treści
+  tytuły, spis treści, spacje w nazwach plików wewnątrz książki (zamienia je
+  na `_`, bo niektóre czytniki takich plików nie otwierają)
 * sprawia, że przypisy otwierają się na Kindle w okienku
 * dzieli wyrazy w języku książki (zob. niżej)
 * dodaje przybliżone numery stron do książek, które ich nie mają
@@ -19,7 +20,8 @@ wszystkim na czytnikach Kindle (Send to Kindle).
   końcu linii – przenosi je razem z następnym wyrazem; w tekście rozstrzelonym
   (np. „t o   j e s t”) wyrazy się przy tym nie zlewają
 * usuwa teksty i strony dodawane przez niektóre księgarnie (ukryte napisy,
-  strony o zbiórkach i wsparciu)
+  strony o zbiórkach i wsparciu, ciągi niewidocznych znaków, które starsze
+  Kindle pokazują jako kwadraciki)
 * sprawia, że czytnik może odczytać wbudowane fonty (odszyfrowuje zaciemnione
   fonty)
 
@@ -112,7 +114,8 @@ Zaznacz książki i kliknij **epubQTools**. Strzałka obok przycisku otwiera men
   oryginału. Konwersja książki w calibre (np. do MOBI) zaczyna się od
   poprawionego EPUB.
 * **Przywróć oryginał** – przywraca oryginalny EPUB. W calibre starszym niż 8
-  kopia oryginału zostaje w plikach danych.
+  kopia oryginału zostaje w plikach danych. Format KFX zrobiony przez wtyczkę
+  zostaje bez zmian.
 * **Przekaż do Send to Kindle…** – otwiera stronę Send to Kindle Amazona
   z poprawionymi książkami gotowymi do wysłania (zob.
   [Przekazywanie do Send to Kindle](#przekazywanie-do-send-to-kindle)).
@@ -205,6 +208,51 @@ ustawienie `public_smtp_relay_delay` w **Ustawienia → Parametry**.
 Najlepiej załóż do tego osobną skrzynkę, używaną tylko do wysyłania książek
 na Kindle'a, a nie swoją główną pocztę.
 
+### Format KFX (wtyczka KFX Output)
+Książkę można też wgrać na Kindle'a jako plik KFX przez kabel USB, bez Send to
+Kindle. Służy do tego wtyczka [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
+(autor: John Howell) razem z programem
+[Kindle Previewer](https://www.amazon.com/kindlepreviewer) Amazona, który
+działa na Windows i macOS.
+
+Na najnowszych czytnikach (np. Kindle Paperwhite z 2026 roku) KFX jest lepszym
+wyborem niż AZW3. W pliku AZW3 wgranym przez kabel przypisy nie otwierają się
+w okienku, nie ma okładki, a pozycja menu **Okładka** nie działa – tak samo
+w pliku AZW3 z calibre, jak i w pobranym ze strony Send to Kindle. Na starszych
+czytnikach (np. Kindle Voyage) AZW3 działa poprawnie.
+
+Zwykła konwersja w calibre do KFX daje jednak książkę
+**bez dzielenia wyrazów**: calibre przy konwersji usuwa z tekstu miękkie
+łączniki, a KFX Output zostawia w tekście polski język, w którym Kindle nie
+dzieli wyrazów (zob. [wyżej](#kindle-książka-po-angielsku-a-wyrazy-dzielone-po-polsku)).
+
+Dlatego wtyczka epubQTools ma ustawienie **Zrób też KFX**. Gdy jest włączone,
+po poprawieniu książki:
+1. Z poprawionego EPUB powstaje kopia dla KFX Output. Jeśli dzielenie jest
+   włączone, a Kindle nie dzieli wyrazów w języku książki (np. po polsku), tekst
+   w kopii jest oznaczony jako angielski (`<body lang="en">`). Język w opisie
+   książki (`dc:language`) zostaje, więc Kindle używa słownika i Wikipedii
+   w języku książki, a wyrazy dzieli w miejscach wstawionych przez epubQTools.
+   Książki w językach, które Kindle zna (np. angielskim, niemieckim), nie są
+   zmieniane.
+2. KFX Output robi z tej kopii plik KFX bezpośrednio, bez konwersji calibre
+   (jak `calibre-debug -r "KFX Output" -- książka.epub`), jako dokument osobisty
+   (PDOC).
+3. Plik KFX zastępuje format KFX książki w calibre, a wtyczka wpisuje do niego
+   tytuł, autorów i okładkę z biblioteki calibre. EPUB w bibliotece zostaje
+   taki, jak po poprawieniu (bez angielskiego oznaczenia).
+
+Kindle Previewer potrzebuje około minuty lub więcej na jedną książkę. Gdy KFX
+nie powstanie (np. przez błąd KFX Output), poprawiony EPUB i tak jest
+zapisany, a okienko z wynikiem pokazuje książki bez KFX; przyczyna jest
+w **Pokaż szczegóły**. Bez programu Kindle Previewer okienko mówi o tym raz
+i wtyczka nie próbuje robić KFX dla pozostałych książek. Bez wtyczki KFX Output
+książki są poprawiane bez KFX.
+
+Gotowy plik KFX skopiuj na Kindle'a przez kabel USB (folder `documents`).
+Nie konwertuj takiej książki do KFX zwykłą konwersją calibre – straci podział
+wyrazów.
+
 ### Ustawienia
 | Ustawienie | Domyślnie | Co robi |
 |---|---|---|
@@ -217,6 +265,7 @@ na Kindle'a, a nie swoją główną pocztę.
 | Usuń wbudowane fonty | nie | Usuwa fonty książki; czytnik używa własnego fontu. |
 | Dodaj przybliżoną listę stron (w książkach bez niej) | tak | Dodaje numery stron (jedna strona = mniej więcej tyle samo tekstu), więc czytnik może pokazywać numery stron. Książki z własną listą stron nie są zmieniane. |
 | Liczba stron z opisu LubimyCzytać | nie | Gdy opis książki ma liczbę stron książki papierowej dopisaną przez wtyczkę pobierania danych [LubimyCzytać](https://lubimyczytac.pl) (jej opcja *Number of pages*: „Książka ma 152 strony.” albo „Liczba stron w książce: 152”), lista stron ma dokładnie tyle stron; tę liczbę pokazują kolumna *Strony* w calibre i czytnik. Strony nadal są przybliżone, tylko ich liczba zgadza się z książką papierową. Gdy liczba nie pasuje do tekstu (np. dotyczy innego wydania), dodawane są zwykłe strony. Działa tylko z listą stron. |
+| Zrób też KFX (wymaga wtyczki KFX Output i programu Kindle Previewer) | nie | Po poprawieniu robi format KFX z dzieleniem wyrazów działającym na Kindle. Zob. [Format KFX](#format-kfx-wtyczka-kfx-output). |
 | Strona Amazona | amazon.com | Strona Amazona Twojego konta, na której **Przekaż do Send to Kindle…** otwiera stronę Send to Kindle. |
 | Sprawdzaj nową wersję wtyczki na GitHubie (raz dziennie) | tak | Zob. [Nowe wersje](#nowe-wersje). Wyłączone: wtyczka nie pyta GitHuba. |
 
@@ -229,7 +278,7 @@ strony Amazona i sprawdzania nowych wersji.
 1. Zainstaluj Pythona 3 (https://www.python.org).
 2. Pobierz „Source code (zip)” z
    [najnowszego wydania](https://github.com/quiris11/epubQTools/releases/latest)
-   i rozpakuj go, np. do katalogu `epubQTools-1.2.1`.
+   i rozpakuj go, np. do katalogu `epubQTools-1.3`.
 3. Zainstaluj potrzebne biblioteki (w Windows zamiast `python3` wpisuj `py`, tu
    i niżej):
    ```
@@ -239,9 +288,9 @@ strony Amazona i sprawdzania nowych wersji.
 ### Używanie
 Na końcu polecenia podajesz katalog z książkami (razem z podkatalogami):
 ```
-python3 epubQTools-1.2.1 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
-python3 epubQTools-1.2.1 -i -e ~/Książki   # wybierz z listy, które książki poprawić
-python3 epubQTools-1.2.1 -q ~/Książki      # sprawdź książki i wypisz ich problemy
+python3 epubQTools-1.3 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
+python3 epubQTools-1.3 -i -e ~/Książki   # wybierz z listy, które książki poprawić
+python3 epubQTools-1.3 -q ~/Książki      # sprawdź książki i wypisz ich problemy
 ```
 Książki już poprawione są pomijane (`-f` poprawia je ponownie).
 

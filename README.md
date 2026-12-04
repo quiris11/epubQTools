@@ -11,7 +11,8 @@ readers (Send to Kindle).
 
 ## What it does
 * fixes errors which spoil reading: broken styles, covers, links, empty titles,
-  the table of contents
+  the table of contents, spaces in the names of files inside the book (changes
+  them to `_`, because some readers do not open such files)
 * makes notes open in a pop-up window on Kindle
 * hyphenates words in the language of the book (see below)
 * adds approximate page numbers to books which have none
@@ -19,7 +20,8 @@ readers (Send to Kindle).
   of a line - they go with the next word; in letter-spaced text (e.g.
   "t o   j e s t") the words do not run together
 * removes texts and pages added by some shops (hidden texts, fundraising and
-  support pages)
+  support pages, runs of invisible characters which older Kindles show as
+  boxes)
 * makes embedded fonts readable for readers (decrypts obfuscated fonts)
 
 The original book is not changed: the fixed book is a new file (in calibre a new
@@ -109,7 +111,8 @@ Select books and click **epubQTools**. The arrow next to the button opens a menu
   original. Converting the book in calibre (e.g. to MOBI) starts from the fixed
   EPUB.
 * **Restore the original** - brings the original EPUB back. In calibre older
-  than 8 the copy of the original stays in the data files.
+  than 8 the copy of the original stays in the data files. The KFX format made
+  by the plugin stays unchanged.
 * **Pass to Send to Kindle…** - opens the Send to Kindle page of Amazon with
   the fixed books ready to send (see
   [Passing to Send to Kindle](#passing-to-send-to-kindle)).
@@ -203,6 +206,51 @@ folder (the file `smtp.py`) without encryption - anyone with access to that
 folder can read it. Best create a separate mailbox, used only for sending books
 to your Kindle, not your main email.
 
+### KFX format (KFX Output plugin)
+A book can also be copied to a Kindle as a KFX file over a USB cable, without
+Send to Kindle. This is done by the [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
+plugin (by John Howell) together with Amazon's
+[Kindle Previewer](https://www.amazon.com/kindlepreviewer), which runs on
+Windows and macOS.
+
+On the newest readers (e.g. the Kindle Paperwhite from 2026) KFX is a better
+choice than AZW3. In an AZW3 file copied over a cable the notes do not open in
+a pop-up window, there is no cover, and the **Cover** menu item does not work -
+the same in an AZW3 file from calibre and in one downloaded from the Send to
+Kindle page. On older readers (e.g. the Kindle Voyage) AZW3 works correctly.
+
+The usual conversion to KFX in calibre, however, gives a book
+**without hyphenation**: calibre removes the soft hyphens from the text when
+converting, and KFX Output leaves the Polish language in the text, where Kindle
+does not hyphenate words (see [above](#kindle-an-english-book-with-words-hyphenated-the-polish-way)).
+
+That is why the epubQTools plugin has the setting **Make also KFX**. When it is
+on, after fixing a book:
+1. A copy of the fixed EPUB is made for KFX Output. If hyphenation is on and
+   Kindle does not hyphenate words in the language of the book (for example
+   Polish), the text of the copy is marked as English (`<body lang="en">`).
+   The language in the description of the book (`dc:language`) stays, so Kindle
+   uses the dictionary and Wikipedia in the language of the book, and it
+   hyphenates words at the places added by epubQTools. Books in languages
+   Kindle knows (for example English, German) are not changed.
+2. KFX Output makes the KFX file from this copy directly, without a calibre
+   conversion (like `calibre-debug -r "KFX Output" -- book.epub`), as a personal
+   document (PDOC).
+3. The KFX file replaces the KFX format of the book in calibre, and the plugin
+   writes the title, authors and cover from the calibre library into it. The
+   EPUB in the library stays as it was after fixing (without the English mark).
+
+Kindle Previewer needs about a minute or more for one book. When the KFX is not
+made (for example because of an error of KFX Output), the fixed EPUB is saved
+anyway, and the window with the result lists the books without KFX; the reason
+is in **Show details**. Without Kindle Previewer the window says so once and the
+plugin does not try to make KFX for the other books. Without the KFX Output
+plugin the books are fixed without KFX.
+
+Copy the KFX file to your Kindle over a USB cable (the `documents` folder).
+Do not convert such a book to KFX with the usual calibre conversion - it would
+lose the hyphenation.
+
 ### Settings
 | Setting | Default | What it does |
 |---|---|---|
@@ -215,6 +263,7 @@ to your Kindle, not your main email.
 | Remove embedded fonts | off | Removes the fonts of the book; the reader uses its own font. |
 | Add an approximate page list (in books without one) | on | Adds page numbers (one page = about the same amount of text), so the reader can show page numbers. Books with their own page list are not changed. |
 | Number of pages from the LubimyCzytac description | off | When the description of the book has the number of pages of the printed book, added by the [LubimyCzytac](https://lubimyczytac.pl) metadata plugin (its option *Number of pages*: “Książka ma 152 strony.” or “Liczba stron w książce: 152”), the page list gets exactly that many pages; the column *Pages* in calibre and the reader show that number. The pages are still approximate, only their number matches the printed book. When the number does not fit the text (for example it is of another edition), the usual pages are added. Works only with the page list. |
+| Make also KFX (needs the KFX Output plugin and Kindle Previewer) | off | After fixing, makes the KFX format with hyphenation that works on Kindle. See [KFX format](#kfx-format-kfx-output-plugin). |
 | Amazon site | amazon.com | The Amazon site of your account, where **Pass to Send to Kindle…** opens the Send to Kindle page. |
 | Check for a new version of the plugin on GitHub (once a day) | on | See [New versions](#new-versions). Off: the plugin does not ask GitHub. |
 
@@ -227,7 +276,7 @@ except the Amazon site and checking for new versions.
 1. Install Python 3 (https://www.python.org).
 2. Download "Source code (zip)" from the
    [latest release](https://github.com/quiris11/epubQTools/releases/latest)
-   and unpack it, e.g. to the folder `epubQTools-1.2.1`.
+   and unpack it, e.g. to the folder `epubQTools-1.3`.
 3. Install the libraries it needs (on Windows type `py` instead of `python3`,
    here and below):
    ```
@@ -238,9 +287,9 @@ except the Amazon site and checking for new versions.
 The last part of the command is the folder with the books (subfolders are
 included):
 ```
-python3 epubQTools-1.2.1 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
-python3 epubQTools-1.2.1 -i -e ~/Books   # choose from a list which books to fix
-python3 epubQTools-1.2.1 -q ~/Books      # check the books and list their problems
+python3 epubQTools-1.3 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
+python3 epubQTools-1.3 -i -e ~/Books   # choose from a list which books to fix
+python3 epubQTools-1.3 -q ~/Books      # check the books and list their problems
 ```
 Books already fixed are skipped (`-f` fixes them again).
 
