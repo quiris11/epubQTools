@@ -388,6 +388,82 @@ class QfixBrokenXhtmlTest(unittest.TestCase):
         self.assertIn('File skipped: t.xhtml. NOT well formed', out)
 
 
+RESET_CSS = ('@page { margin: 5pt; } \n'
+             '* { adobe-hyphenate: %s !important;\n'
+             'hyphens: %s !important;\n'
+             '-epub-hyphens: %s !important;\n'
+             '-webkit-hyphens: %s !important;\n'
+             '-moz-hyphens: %s !important; }')
+RESET_AUTO = RESET_CSS % (('auto',) * 5)
+RESET_MANUAL = RESET_CSS % (('explicit',) + ('manual',) * 4)
+
+
+class ExistingResetCssHyphensTest(unittest.TestCase):
+    """A book fixed before already has epubQTools-reset.css: its
+    hyphenation is made to match this run, the rest of it is kept."""
+
+    def qfix(self, css, reset_margins, skip_hyph):
+        from tests.test_hyphenation import NCX, OPF
+        opf = (OPF % '<dc:language>pl</dc:language>').replace(
+            '</manifest>', '<item id="r" href="epubQTools-reset.css" '
+            'media-type="text/css"/></manifest>')
+        with tempfile.TemporaryDirectory() as d:
+            with zipfile.ZipFile(os.path.join(d, 'b.epub'), 'w') as z:
+                z.writestr('mimetype', 'application/epub+zip')
+                z.writestr(
+                    'META-INF/container.xml',
+                    '<?xml version="1.0"?><container version="1.0" xmlns='
+                    '"urn:oasis:names:tc:opendocument:xmlns:container">'
+                    '<rootfiles><rootfile full-path="content.opf" media-'
+                    'type="application/oebps-package+xml"/></rootfiles>'
+                    '</container>')
+                z.writestr('content.opf', opf)
+                z.writestr('toc.ncx', NCX)
+                z.writestr('epubQTools-reset.css', css)
+                z.writestr('t.xhtml',
+                           '<html xmlns="http://www.w3.org/1999/xhtml">'
+                           '<head><title>T</title><link href="epubQTools-'
+                           'reset.css" rel="stylesheet" type="text/css"/>'
+                           '</head><body><p>Niewątpliwie</p></body></html>')
+            out = io.StringIO()
+            with redirect_stdout(out):
+                qfix(d, 'b.epub', os.path.join(d, 'MOH'), True,
+                     reset_margins, None, skip_hyph, True, False, False,
+                     False, False, None, True, False)
+            moh = os.path.join(d, 'MOH', 'b_moh.epub')
+            self.assertTrue(os.path.exists(moh), out.getvalue())
+            with zipfile.ZipFile(moh) as z:
+                return (out.getvalue(),
+                        # line ends are changed by other steps
+                        z.read('epubQTools-reset.css').decode('utf-8')
+                        .replace('\r\n', '\n'),
+                        z.read('t.xhtml').decode('utf-8'))
+
+    def test_auto_to_manual_with_reset_margins(self):
+        out, css, xhtml = self.qfix(RESET_AUTO, True, False)
+        self.assertEqual(css, RESET_MANUAL)
+        self.assertIn('* Changed hyphenation in "epubQTools-reset.css" to '
+                      'manual', out)
+        self.assertIn('­', xhtml)
+
+    def test_auto_to_manual_without_reset_margins(self):
+        out, css, xhtml = self.qfix(RESET_AUTO, False, False)
+        self.assertEqual(css, RESET_MANUAL)
+
+    def test_manual_to_auto_when_not_hyphenated(self):
+        out, css, xhtml = self.qfix(RESET_MANUAL, False, True)
+        self.assertEqual(css, RESET_AUTO)
+        self.assertIn('* Changed hyphenation in "epubQTools-reset.css" to '
+                      'auto', out)
+        self.assertNotIn('­', xhtml)
+
+    def test_matching_file_is_not_changed(self):
+        for css, skip_hyph in ((RESET_MANUAL, False), (RESET_AUTO, True)):
+            out, new_css, xhtml = self.qfix(css, True, skip_hyph)
+            self.assertEqual(new_css, css)
+            self.assertNotIn('Changed hyphenation', out)
+
+
 class RemoveSpacesFromNamesTest(unittest.TestCase):
 
     FILES = {

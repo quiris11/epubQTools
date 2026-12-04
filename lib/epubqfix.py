@@ -2861,6 +2861,46 @@ def append_hyphen_css_file(opftree, tempdir):
     return opftree, False
 
 
+RESET_HYPHENS_RE = re.compile(
+    r'(?<![\w-])(adobe-hyphenate|-epub-hyphens|-webkit-hyphens|'
+    r'-moz-hyphens|hyphens)(\s*:\s*)(auto|manual|explicit)\b')
+
+
+def set_reset_css_hyphens(opftree, tempdir, auto):
+    """Make the hyphenation of an epubQTools-reset.css that the book already
+    has (from an earlier qfix) match this run: 'auto' when the book is not
+    hyphenated (its soft hyphens are removed), otherwise 'manual' (the reader
+    breaks words at the soft hyphens only). The rest of the file is kept.
+    Returns True when the file was changed."""
+    for c in opftree.xpath('//opf:item[@media-type="text/css"]',
+                           namespaces=OPFNS):
+        if 'epubQTools-reset.css' in c.get('href'):
+            path = os.path.join(tempdir, c.get('href'))
+            break
+    else:
+        return False
+    if not os.path.isfile(path):
+        return False
+    with open(path, encoding='utf-8', newline='') as f:
+        text = f.read()
+
+    def value(m):
+        if auto:
+            new = 'auto'
+        else:
+            new = 'explicit' if m.group(1) == 'adobe-hyphenate' else 'manual'
+        return m.group(1) + m.group(2) + new
+
+    new_text = RESET_HYPHENS_RE.sub(value, text)
+    if new_text == text:
+        return False
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(new_text)
+    print('* Changed hyphenation in "epubQTools-reset.css" to %s'
+          % ('auto' if auto else 'manual'))
+    return True
+
+
 def most_common(lst):
     """Most frequent element; on a tie the one that occurs first, so the
     result does not depend on the string hash seed."""
@@ -4814,6 +4854,8 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     else:
         is_reset_css = False
         link_reset_css = False
+    # a reset file from an earlier qfix keeps its old hyphenation otherwise
+    set_reset_css_hyphens(opftree, opf_dir_abs, auto=skip_hyph)
     opftree = remove_jacket(opftree, opf_dir_abs)
     opftree, is_fund_removed = remove_fundraising_pages(opftree, opf_dir_abs)
     opftree = remove_purchase_info_pages(opftree, opf_dir_abs)
