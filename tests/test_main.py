@@ -163,7 +163,7 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.dir, 'TS2K')),
                          ['Ścieżka żółwia.epub'])
 
-    def make_epub(self, name, title, creator):
+    def make_epub(self, name, title, creator, creator_id='', extra=''):
         with zipfile.ZipFile(os.path.join(self.dir, name), 'w') as z:
             z.writestr('mimetype', 'application/epub+zip')
             z.writestr(
@@ -176,8 +176,10 @@ class CommandLineTest(unittest.TestCase):
                 'content.opf',
                 '<?xml version="1.0"?><package xmlns="http://www.idpf.org/'
                 '2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org'
-                '/dc/elements/1.1/"><dc:title>%s</dc:title><dc:creator>%s'
-                '</dc:creator></metadata></package>' % (title, creator))
+                '/dc/elements/1.1/"><dc:title>%s</dc:title><dc:creator%s>%s'
+                '</dc:creator>%s</metadata></package>' % (
+                    title, ' id="%s"' % creator_id if creator_id else '',
+                    creator, extra))
 
     def test_fix_missing_container_repairs_mimetype(self):
         path = os.path.join(self.dir, 'y.epub')
@@ -219,6 +221,16 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.epub_names(), ['Łucja Ślęzak - Żółw.epub'])
         self.assertIn('to composed letters', result.stdout)
+
+    def test_rename_skips_translator(self):
+        self.make_epub(
+            'y.epub', 'Agrypa', 'Robert Harris',
+            creator_id='c1', extra='<meta refines="#c1" property="role">aut'
+            '</meta><dc:creator id="c2">Andrzej Szulc</dc:creator>'
+            '<meta refines="#c2" property="role">trl</meta>')
+        result = self.run_eqt('-i', '0', '-n', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.epub_names(), ['Robert Harris - Agrypa.epub'])
 
     def test_rename_composed_name_not_needed(self):
         self.make_epub('Łucja Ślęzak - Żółw.epub', 'Żółw', 'Łucja Ślęzak')

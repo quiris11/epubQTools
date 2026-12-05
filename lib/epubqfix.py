@@ -233,6 +233,33 @@ def safe_file_name(name):
     return name
 
 
+def creator_role(creator, opftree):
+    """MARC relator code of a dc:creator ('aut', 'trl'...), lowercase, or ''
+    when not given. EPUB 3 keeps it in <meta refines="#id" property="role">,
+    EPUB 2 in the opf:role attribute."""
+    cid = creator.get('id')
+    if cid:
+        for meta in opftree.xpath('//opf:meta[@property="role"]',
+                                  namespaces=OPFNS):
+            if (meta.get('refines') or '').strip() == '#' + cid and \
+                    (meta.text or '').strip():
+                return meta.text.strip().lower()
+    return (creator.get('{%s}role' % OPFNS['opf']) or '').strip().lower()
+
+
+def author_names(opftree):
+    """Names of dc:creator for the file name: authors (role 'aut' or no
+    role) only, without translators, editors, illustrators... A book
+    with no author at all keeps every creator."""
+    named = []
+    for c in opftree.xpath('//dc:creator', namespaces=DCNS):
+        name = ''.join(c.itertext())
+        if name.strip():
+            named.append((name, creator_role(c, opftree)))
+    authors = [name for name, role in named if role in ('', 'aut')]
+    return authors or [name for name, role in named]
+
+
 def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
     import unicodedata
 
@@ -254,7 +281,7 @@ def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
         print('! ERROR! Renaming file "%s" failed - dc:title (book title) '
               'not found.' % _file_dec)
         return 0
-    crs = etree.XPath('//dc:creator/text()', namespaces=DCNS)(opftree)
+    crs = author_names(opftree)
     if len(crs) == 0:
         print('! ERROR! Renaming file "%s" failed - dc:creator (book author) '
               'not found.' % _file_dec)

@@ -20,7 +20,7 @@ from urllib.parse import quote
 from lxml import etree
 
 from lib.epubqcheck import best_cover_image_item, find_opf
-from lib.epubqfix import (pack_epub, repair_epub_structure,
+from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           ClassStyles, add_page_list, check_font, convert_ttc_fonts,
                           convert_note_aside_css, convert_note_asides,
                           create_html_cover,
@@ -1521,6 +1521,43 @@ class ConvertNoteAsideCssTest(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertTrue(css.endswith(
             '\n\nol.eqt_notes > li.fn {\n    margin: 1em 0;}'))
+
+
+class AuthorNamesTest(unittest.TestCase):
+
+    def names(self, metadata, version='3.0'):
+        opf = ('<package xmlns="http://www.idpf.org/2007/opf" '
+               'xmlns:opf="http://www.idpf.org/2007/opf" version="%s">'
+               '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">%s'
+               '</metadata></package>' % (version, metadata))
+        return author_names(etree.fromstring(opf))
+
+    def test_epub3_translator_skipped(self):
+        self.assertEqual(self.names(
+            '<dc:creator id="creator1">Robert Harris</dc:creator>'
+            '<meta refines="#creator1" property="role" '
+            'scheme="marc:relators">aut</meta>'
+            '<dc:creator id="creator2">Andrzej Szulc</dc:creator>'
+            '<meta refines="#creator2" property="role" '
+            'scheme="marc:relators">trl</meta>'), ['Robert Harris'])
+
+    def test_epub2_roles(self):
+        self.assertEqual(self.names(
+            '<dc:creator opf:role="aut">A</dc:creator>'
+            '<dc:creator opf:role="TRL">T</dc:creator>'
+            '<dc:creator opf:role="ill">I</dc:creator>'
+            '<dc:creator>B</dc:creator>', '2.0'), ['A', 'B'])
+
+    def test_no_roles_keeps_all(self):
+        self.assertEqual(self.names(
+            '<dc:creator>A</dc:creator><dc:creator> </dc:creator>'
+            '<dc:creator>B</dc:creator>'), ['A', 'B'])
+
+    def test_no_author_keeps_all(self):
+        self.assertEqual(self.names(
+            '<dc:creator id="e">E</dc:creator>'
+            '<meta refines="#e" property="role">edt</meta>'
+            '<dc:creator opf:role="trl">T</dc:creator>'), ['E', 'T'])
 
 
 class HelpersTest(unittest.TestCase):
