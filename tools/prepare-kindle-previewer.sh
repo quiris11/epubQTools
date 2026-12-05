@@ -72,6 +72,13 @@ update fails, the previous version is brought back.
 Installer: $PREVIEWER_PAGE (the Windows version)."
 }
 
+# images of this script with another tag: left by an earlier version of the
+# script, which used other images
+other_images() {
+    podman images --format '{{.Repository}}:{{.Tag}}' "${IMAGE%:*}" 2>/dev/null |
+        grep -vxF -e "$IMAGE" -e "${IMAGE%:*}:<none>" || true
+}
+
 podman_run() {
     podman run --rm --userns=keep-id --security-opt label=disable "$@"
 }
@@ -80,7 +87,10 @@ remove_all() {
     say "Usuwam obraz $IMAGE, wolumen $VOLUME i katalog $DATA." \
         "Removing the image $IMAGE, the volume $VOLUME and the folder $DATA."
     if command -v podman >/dev/null; then
-        podman image rm -f "$IMAGE" >/dev/null 2>&1 || true
+        local old
+        for old in "$IMAGE" $(other_images); do
+            podman image rm -f "$old" >/dev/null 2>&1 || true
+        done
         podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
     fi
     rm -rf -- "$DATA"
@@ -516,6 +526,11 @@ main() {
     write_helpers
     test_conversion
     rm -rf -- "$DATA/app.old" "$DATA/bin.old"
+    local old
+    for old in $(other_images); do
+        say "Usuwam stary obraz $old." "Removing the old image $old."
+        podman image rm "$old" >/dev/null 2>&1 || true
+    done
     if [ -n "$OLD_IMAGE_ID" ]; then
         podman image rm "$OLD_IMAGE_ID" >/dev/null 2>&1 || true
         # the old base image, when a new one was downloaded (left alone when
