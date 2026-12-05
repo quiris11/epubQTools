@@ -13,15 +13,19 @@
 #
 # Usage:
 #   bash prepare-kindle-previewer.sh [KindlePreviewerSetup.exe]
+#   bash prepare-kindle-previewer.sh --update-wine [KindlePreviewerSetup.exe]
 #   bash prepare-kindle-previewer.sh --remove
 #
-# Without a file name the installer is looked for in the Downloads folder.
-# Run it again after downloading a new Kindle Previewer.
+# Without a file name the installer is looked for in the Downloads folder;
+# when there is none, an already prepared Kindle Previewer is kept.
+# Run it again after downloading a new Kindle Previewer. When an update
+# fails, the previous version is brought back.
 
 set -euo pipefail
 
 SCRIPT_VERSION=1
 IMAGE=localhost/epubqtools-kindle-previewer:$SCRIPT_VERSION
+BASE_IMAGE=docker.io/library/fedora:45
 VOLUME=epubqtools-kindle-previewer-wine
 DATA=$HOME/.local/share/epubQTools/kindle-previewer
 PREVIEWER_PAGE=https://www.amazon.com/kindlepreviewer
@@ -47,18 +51,24 @@ w kontenerze podmana, żeby we wtyczce epubQTools działało „Zrób też KFX�
 
 Użycie:
   bash $0 [KindlePreviewerSetup.exe]   przygotuj (albo zaktualizuj)
+  bash $0 --update-wine [plik]         to samo, a do tego pobierz najnowsze Wine
   bash $0 --remove                     usuń wszystko, co skrypt przygotował
 
-Bez nazwy pliku instalator jest szukany w katalogu Pobrane.
+Bez nazwy pliku instalator jest szukany w katalogu Pobrane; gdy go nie ma,
+zostaje już przygotowany Kindle Previewer. Gdy aktualizacja się nie uda,
+wraca poprzednia wersja.
 Instalator: $PREVIEWER_PAGE (wersja dla Windows)." \
 "Prepares Kindle Previewer (the Windows version) to run under Wine in a
 podman container, so that \"Make also KFX\" works in the epubQTools plugin.
 
 Usage:
   bash $0 [KindlePreviewerSetup.exe]   prepare (or update)
+  bash $0 --update-wine [file]         the same, and get the newest Wine too
   bash $0 --remove                     remove everything the script prepared
 
-Without a file name the installer is looked for in the Downloads folder.
+Without a file name the installer is looked for in the Downloads folder;
+when there is none, an already prepared Kindle Previewer is kept. When an
+update fails, the previous version is brought back.
 Installer: $PREVIEWER_PAGE (the Windows version)."
 }
 
@@ -157,6 +167,9 @@ find_installer() {
                     [ -n "$d" ] && [ -d "$d" ] &&
                         find "$d" -maxdepth 1 -type f -iname 'KindlePreviewerSetup*.exe' -printf '%T@ %p\n'
                 done 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)
+    if [ -z "$INSTALLER" ] && [ -f "$DATA/app/KindlePreviewerCLI.exe" ]; then
+        return
+    fi
     if [ -z "$INSTALLER" ]; then
         fail "nie znalazłem instalatora Kindle Previewer (KindlePreviewerSetup.exe) w katalogu Pobrane.
 Pobierz wersję dla Windows ze strony $PREVIEWER_PAGE
@@ -167,29 +180,50 @@ and run the script again (or give the path: bash $0 <file>)."
     fi
 }
 
+image_id() { podman image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
+wine_version() { podman_run "$IMAGE" wine64 --version 2>/dev/null || true; }
+
 build_image() {
     step "Obraz kontenera z Wine (pierwszy raz kilka minut, ok. 2,6 GB)" \
          "Container image with Wine (the first time a few minutes, about 2.6 GB)"
+    local build=()
     if podman image exists "$IMAGE"; then
-        say "Już jest: $IMAGE" "Already there: $IMAGE"
-        return
+        if [ -z "$UPDATE_WINE" ]; then
+            say "Już jest: $IMAGE" "Already there: $IMAGE"
+            return
+        fi
+        # the old image is kept until the test conversion passes
+        OLD_IMAGE_ID=$(image_id "$IMAGE")
+        OLD_BASE_ID=$(image_id "$BASE_IMAGE")
+        OLD_WINE=$(wine_version)
+        build=(--pull=always --no-cache)
     fi
     local ctx
     ctx=$(mktemp -d)
-    cat > "$ctx/Containerfile" <<'EOF'
-FROM docker.io/library/fedora:45
+    printf 'FROM %s\n' "$BASE_IMAGE" > "$ctx/Containerfile"
+    cat >> "$ctx/Containerfile" <<'EOF'
 RUN dnf -y install --setopt=install_weak_deps=False wine-core wine-common 7zip \
  && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
 ENV WINEDEBUG=-all WINEPREFIX=/wine
 RUN useradd -m kpr && mkdir /wine && chown kpr /wine
 USER kpr
 EOF
-    if ! podman build -t "$IMAGE" "$ctx"; then
+    if ! podman build "${build[@]}" -t "$IMAGE" "$ctx"; then
         rm -rf -- "$ctx"
         fail "nie udało się zbudować obrazu (komunikaty wyżej). Sprawdź połączenie z internetem i uruchom skrypt jeszcze raz. $PODMAN_HINT_PL" \
              "the image could not be built (messages above). Check the internet connection and run the script again. $PODMAN_HINT_EN"
     fi
     rm -rf -- "$ctx"
+    if [ -n "$OLD_IMAGE_ID" ]; then
+        local new
+        new=$(wine_version)
+        if [ "$new" = "$OLD_WINE" ]; then
+            say "Nowszego Wine nie ma: ${new:-?}." "There is no newer Wine: ${new:-?}."
+        else
+            WINE_CHANGED=1
+            say "Wine: ${OLD_WINE:-?} → ${new:-?}" "Wine: ${OLD_WINE:-?} -> ${new:-?}"
+        fi
+    fi
 }
 
 unpack_previewer() {
@@ -235,23 +269,29 @@ prefix_ready() {
     podman_run -v "$VOLUME:/wine:U" "$IMAGE" grep -q 'nsiproxy]' /wine/system.reg 2>/dev/null
 }
 
-prepare_wine() {
-    step "Ustawienia Wine (pierwszy raz ok. pół minuty)" \
-         "Wine settings (the first time about half a minute)"
-    podman volume exists "$VOLUME" || podman volume create "$VOLUME" >/dev/null
-    if prefix_ready; then
-        say "Już są." "Already there."
-        return
-    fi
-    # an unfinished prefix (e.g. an interrupted run) is started again
-    podman volume rm -f "$VOLUME" >/dev/null
+# new Wine settings, made by the Wine of the current image
+make_prefix() {
+    podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
     podman volume create "$VOLUME" >/dev/null
     # Wine writes its settings when wineserver ends: wait for it, before the
     # container is stopped
     podman_run --timeout 600 -v "$VOLUME:/wine:U" "$IMAGE" \
         sh -c 'wine64 wineboot -i && wineserver -w' >/dev/null 2>&1 || true
-    if ! prefix_ready; then
-        podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
+    prefix_ready && return 0
+    podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
+    return 1
+}
+
+prepare_wine() {
+    step "Ustawienia Wine (pierwszy raz ok. pół minuty)" \
+         "Wine settings (the first time about half a minute)"
+    # an unfinished prefix (e.g. an interrupted run) is started again, and
+    # a new Wine gets new settings
+    if [ -z "$WINE_CHANGED" ] && prefix_ready; then
+        say "Już są." "Already there."
+        return
+    fi
+    if ! make_prefix; then
         fail "Wine nie przygotowało ustawień (brak usługi nsiproxy). Uruchom skrypt jeszcze raz; jeśli to się powtórzy, zgłoś błąd w epubQTools." \
              "Wine did not prepare its settings (the nsiproxy service is missing). Run the script again; if it happens again, report it to epubQTools."
     fi
@@ -383,8 +423,13 @@ EOF
         say "Udana." "Successful."
     else
         tail -15 "$t/log.txt" >&2 || true
-        fail "próbna konwersja się nie udała (komunikaty wyżej, całość w $t). Uruchom skrypt jeszcze raz; jeśli to się powtórzy, zgłoś błąd w epubQTools." \
-             "the test conversion failed (messages above, everything in $t). Run the script again; if it happens again, report it to epubQTools."
+        local hint_pl= hint_en=
+        if [ -z "$UPDATE_WINE" ]; then
+            hint_pl=" Nowy Kindle Previewer może potrzebować nowszego Wine: bash $0 --update-wine"
+            hint_en=" A new Kindle Previewer may need a newer Wine: bash $0 --update-wine"
+        fi
+        fail "próbna konwersja się nie udała (komunikaty wyżej, całość w $t). Uruchom skrypt jeszcze raz; jeśli to się powtórzy, zgłoś błąd w epubQTools.$hint_pl" \
+             "the test conversion failed (messages above, everything in $t). Run the script again; if it happens again, report it to epubQTools.$hint_en"
     fi
 }
 
@@ -393,12 +438,37 @@ EOF
 # Kindle Previewer is brought back.
 OLD_READY=
 FINISHED=
+UPDATE_WINE=
+OLD_IMAGE_ID=
+OLD_BASE_ID=
+OLD_WINE=
+WINE_CHANGED=
 
 restore_previous() {
     set +e
     [ -n "$FINISHED" ] && return
     rm -rf -- "$DATA/app.new"
-    [ -n "$OLD_READY" ] || return
+    if [ -z "$OLD_READY" ]; then
+        # nothing worked before: the new image stays for the next try
+        [ -n "$OLD_IMAGE_ID" ] && podman image rm "$OLD_IMAGE_ID" >/dev/null 2>&1
+        return
+    fi
+    if [ -n "$OLD_IMAGE_ID" ] && [ "$(image_id "$IMAGE")" != "$OLD_IMAGE_ID" ]; then
+        local new_id
+        new_id=$(image_id "$IMAGE")
+        podman tag "$OLD_IMAGE_ID" "$IMAGE"
+        [ -n "$new_id" ] && podman image rm "$new_id" >/dev/null 2>&1
+        if [ -n "$WINE_CHANGED" ]; then
+            printf '\n' >&2
+            say "Przywracam poprzednie Wine (ok. pół minuty)…" \
+                "Bringing back the previous Wine (about half a minute)..." >&2
+            if ! make_prefix; then
+                say "BŁĄD: nie udało się przywrócić ustawień Wine. Uruchom skrypt jeszcze raz." \
+                    "ERROR: the Wine settings could not be brought back. Run the script again." >&2
+                return
+            fi
+        fi
+    fi
     if [ -d "$DATA/app.old" ]; then
         rm -rf -- "$DATA/app"
         mv -- "$DATA/app.old" "$DATA/app"
@@ -419,6 +489,9 @@ main() {
     case "${1:-}" in
         -h|--help) usage; exit 0 ;;
         --remove) remove_all; exit 0 ;;
+        --update-wine) UPDATE_WINE=1; shift ;;
+    esac
+    case "${1:-}" in
         -*) usage >&2; exit 2 ;;
     esac
     check_system
@@ -431,21 +504,38 @@ main() {
     # the plugin uses only a finished setup
     rm -f -- "$DATA/ready"
     build_image
-    unpack_previewer
+    if [ -n "$INSTALLER" ]; then
+        unpack_previewer
+    else
+        PREVIEWER_VERSION=$(printf '%s\n' "$OLD_READY" | sed -n 's/^version=//p')
+        step "Kindle Previewer" "Kindle Previewer"
+        say "Nie znalazłem instalatora – zostaje przygotowany już Kindle Previewer ${PREVIEWER_VERSION}." \
+            "No installer found - the Kindle Previewer ${PREVIEWER_VERSION} prepared before is kept."
+    fi
     prepare_wine
     write_helpers
     test_conversion
     rm -rf -- "$DATA/app.old" "$DATA/bin.old"
+    if [ -n "$OLD_IMAGE_ID" ]; then
+        podman image rm "$OLD_IMAGE_ID" >/dev/null 2>&1 || true
+        # the old base image, when a new one was downloaded (left alone when
+        # other images use it)
+        if [ -n "$OLD_BASE_ID" ] && [ "$(image_id "$BASE_IMAGE")" != "$OLD_BASE_ID" ]; then
+            podman image rm "$OLD_BASE_ID" >/dev/null 2>&1 || true
+        fi
+    fi
     printf 'script=%s\nversion=%s\nprepared=%s\n' "$SCRIPT_VERSION" "${PREVIEWER_VERSION:-}" \
         "$(date '+%Y-%m-%d %H:%M')" > "$DATA/ready"
     FINISHED=1
     printf '\n'
     say "Gotowe. Kindle Previewer ${PREVIEWER_VERSION:-} jest przygotowany. W calibre zaznacz w ustawieniach
-epubQTools „Zrób też KFX” (potrzebna jest też wtyczka KFX Output). Instalator
-Kindle Previewer ($INSTALLER) nie jest już potrzebny." \
+epubQTools „Zrób też KFX” (potrzebna jest też wtyczka KFX Output)." \
         "Done. Kindle Previewer ${PREVIEWER_VERSION:-} is prepared. In calibre turn on \"Make also KFX\"
-in the epubQTools settings (the KFX Output plugin is needed too). The Kindle
-Previewer installer ($INSTALLER) is not needed any more."
+in the epubQTools settings (the KFX Output plugin is needed too)."
+    if [ -n "$INSTALLER" ]; then
+        say "Instalator Kindle Previewer ($INSTALLER) nie jest już potrzebny." \
+            "The Kindle Previewer installer ($INSTALLER) is not needed any more."
+    fi
 }
 
 main "$@"
