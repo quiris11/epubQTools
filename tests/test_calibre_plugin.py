@@ -595,6 +595,84 @@ class TestKfx(unittest.TestCase):
         self.assertEqual((problem, made), (kfx.FAILED, False))
         self.assertIn('not installed or is disabled', log)
 
+    def prepare(self, home, ready=True):
+        folder = os.path.join(home, *kfx.PREPARED_DIR)
+        os.makedirs(folder)
+        if ready:
+            with open(os.path.join(folder, kfx.PREPARED_MARK), 'w') as f:
+                f.write('script=1\n')
+        return folder
+
+    def test_previewer_environment(self):
+        """On Linux the Kindle Previewer prepared by the script is given to
+        KFX Output, unless the user has set up their own."""
+        home = os.path.join(self.dir, 'home')
+        env = {'PATH': '/usr/bin'}
+        self.assertEqual(kfx.previewer_environment(
+            env, {}, 'linux', home), {})
+        self.assertTrue(kfx.needs_linux_setup(env, {}, 'linux', home))
+        self.assertFalse(kfx.needs_linux_setup(env, {}, 'darwin', home))
+        self.assertFalse(kfx.needs_linux_setup(env, {}, 'win32', home))
+        folder = self.prepare(home, ready=False)
+        # unfinished (no "ready"): not used
+        self.assertEqual(kfx.previewer_environment(
+            env, {}, 'linux', home), {})
+        self.assertTrue(kfx.needs_linux_setup(env, {}, 'linux', home))
+        self.prepare(os.path.join(self.dir, 'home2'))
+        home = os.path.join(self.dir, 'home2')
+        folder = os.path.join(home, *kfx.PREPARED_DIR)
+        self.assertEqual(kfx.previewer_environment(env, {}, 'linux', home), {
+            'KP4_PATH': os.path.join(folder, 'app'),
+            'WINEPREFIX': os.path.join(folder, 'prefix'),
+            'PATH': os.path.join(folder, 'bin') + os.pathsep + '/usr/bin'})
+        self.assertFalse(kfx.needs_linux_setup(env, {}, 'linux', home))
+        self.assertEqual(kfx.previewer_environment(
+            env, {}, 'darwin', home), {})
+        # Kindle Previewer set up by the user: left alone
+        for own_env, tweaks in (
+                (dict(env, KP4_PATH='/opt/kpr'), {}),
+                (env, {'kfx_output_previewer_path': '/opt/kpr'}),
+                (env, {'kfx_output_wineprefix': '/opt/wine'})):
+            self.assertEqual(kfx.previewer_environment(
+                own_env, tweaks, 'linux', home), {})
+            self.assertFalse(kfx.needs_linux_setup(
+                own_env, tweaks, 'linux', os.path.join(self.dir, 'home')))
+        wine = os.path.join(home, '.wine')
+        os.makedirs(wine)
+        with open(os.path.join(wine, 'user.reg'), 'w') as f:
+            f.write('[Software\\\\Amazon\\\\Kindle Previewer 3] 1\n')
+        self.assertEqual(kfx.previewer_environment(env, {}, 'linux', home),
+                         {})
+
+    def test_environment(self):
+        os.environ.pop('EQT_TEST_A', None)
+        os.environ['EQT_TEST_B'] = 'b'
+        self.addCleanup(os.environ.pop, 'EQT_TEST_B', None)
+        with kfx.environment({'EQT_TEST_A': 'a', 'EQT_TEST_B': 'c'}):
+            self.assertEqual(os.environ['EQT_TEST_A'], 'a')
+            self.assertEqual(os.environ['EQT_TEST_B'], 'c')
+        self.assertNotIn('EQT_TEST_A', os.environ)
+        self.assertEqual(os.environ['EQT_TEST_B'], 'b')
+        with kfx.environment({}):
+            pass
+
+    def test_run_kfx_output_with_prepared_previewer(self):
+        """KFX Output sees the variables only during its call."""
+        seen = {}
+
+        class Plugin(FakeKfxOutput):
+            def cli_main(self, argv):
+                seen.update(os.environ)
+                FakeKfxOutput.cli_main(self, argv)
+
+        original = kfx.previewer_environment
+        kfx.previewer_environment = lambda: {'EQT_TEST_KP4': 'x'}
+        self.addCleanup(setattr, kfx, 'previewer_environment', original)
+        problem, log, made = self.run_fake(Plugin())
+        self.assertEqual((problem, made), (None, True))
+        self.assertEqual(seen.get('EQT_TEST_KP4'), 'x')
+        self.assertNotIn('EQT_TEST_KP4', os.environ)
+
     def test_make_book_kfx(self):
         """The worker gives KFX Output the copy with "en" for a Polish
         book and the fixed EPUB as it is for an English one."""

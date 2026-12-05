@@ -17,15 +17,23 @@ page, while the language of the book (dc:language) stays: Kindle then
 hyphenates at the soft hyphens and still uses the dictionary and Wikipedia
 of the language of the book (checked on a Kindle Paperwhite, 2026-12-04).
 
-Plain Python (calibre is imported only in kfx_output() and
-run_kfx_output()), so it can be tested without calibre."""
+On Linux Kindle Previewer runs under Wine in a podman container prepared
+by tools/prepare-kindle-previewer.sh. For KFX Output it looks like Wine
+with Kindle Previewer installed: run_kfx_output() sets KP4_PATH,
+WINEPREFIX and PATH (the stand-ins for wine64 and winepath) for the time of
+the call, unless the user has set up Kindle Previewer for KFX Output in
+another way.
+
+Plain Python (calibre is imported only in kfx_output(), calibre_tweaks()
+and run_kfx_output()), so it can be tested without calibre."""
 
 import io
 import os
 import posixpath
 import re
+import sys
 import zipfile
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from urllib.parse import unquote
 from xml.etree import ElementTree
 
@@ -74,6 +82,14 @@ NO_KINDLE_PREVIEWER = 'previewer'   # Kindle Previewer is not installed
 NOT_TRIED = 'not tried'             # Kindle Previewer was not found for
 #                                     an earlier book
 
+# Kindle Previewer prepared on Linux by tools/prepare-kindle-previewer.sh:
+# the folder (in the home folder) and the file written when it is finished
+SETUP_SCRIPT = 'prepare-kindle-previewer.sh'
+PREPARED_DIR = ('.local', 'share', 'epubQTools', 'kindle-previewer')
+PREPARED_MARK = 'ready'
+# calibre tweaks of KFX Output with the place of Kindle Previewer or Wine
+KFX_OUTPUT_TWEAKS = ('kfx_output_previewer_path', 'kfx_output_wineprefix')
+
 
 def kfx_output():
     """The KFX Output plugin installed and enabled in calibre, or None."""
@@ -82,6 +98,85 @@ def kfx_output():
     if plugin is None or is_disabled(plugin):
         return None
     return plugin
+
+
+def calibre_tweaks():
+    """The tweaks of calibre (Preferences > Tweaks), {} outside calibre."""
+    try:
+        from calibre.utils.config import tweaks
+    except ImportError:
+        return {}
+    return tweaks
+
+
+def prepared_previewer(home=None):
+    """The folder of Kindle Previewer prepared by prepare-kindle-previewer.sh
+    when it is finished, otherwise None."""
+    folder = os.path.join(home or os.path.expanduser('~'), *PREPARED_DIR)
+    if os.path.isfile(os.path.join(folder, PREPARED_MARK)):
+        return folder
+    return None
+
+
+def own_previewer(environ, tweaks, home=None):
+    """True when the user has set up Kindle Previewer for KFX Output
+    without the script: KP4_PATH, a tweak of KFX Output, or Kindle
+    Previewer 3 installed in Wine (~/.wine)."""
+    if environ.get('KP4_PATH') or any(tweaks.get(t)
+                                      for t in KFX_OUTPUT_TWEAKS):
+        return True
+    userreg = os.path.join(
+        environ.get('WINEPREFIX') or
+        os.path.join(home or os.path.expanduser('~'), '.wine'), 'user.reg')
+    try:
+        with open(userreg, encoding='utf-8', errors='replace') as f:
+            return 'Kindle Previewer' in f.read()
+    except OSError:
+        return False
+
+
+def previewer_environment(environ=None, tweaks=None, platform=None,
+                          home=None):
+    """Environment variables with which KFX Output uses Kindle Previewer
+    prepared by the script: {} when not on Linux, not prepared, or set up
+    by the user in another way."""
+    environ = os.environ if environ is None else environ
+    tweaks = calibre_tweaks() if tweaks is None else tweaks
+    if not (platform or sys.platform).startswith('linux'):
+        return {}
+    folder = prepared_previewer(home)
+    if folder is None or own_previewer(environ, tweaks, home):
+        return {}
+    return {'KP4_PATH': os.path.join(folder, 'app'),
+            'WINEPREFIX': os.path.join(folder, 'prefix'),
+            'PATH': os.path.join(folder, 'bin') + os.pathsep +
+            environ.get('PATH', os.defpath)}
+
+
+def needs_linux_setup(environ=None, tweaks=None, platform=None, home=None):
+    """True on Linux when Kindle Previewer is neither prepared by the
+    script nor set up by the user (then the plugin says how to prepare
+    it)."""
+    environ = os.environ if environ is None else environ
+    tweaks = calibre_tweaks() if tweaks is None else tweaks
+    return ((platform or sys.platform).startswith('linux') and
+            prepared_previewer(home) is None and
+            not own_previewer(environ, tweaks, home))
+
+
+@contextmanager
+def environment(variables):
+    """os.environ with variables for the time of the with block."""
+    saved = {k: os.environ.get(k) for k in variables}
+    os.environ.update(variables)
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 
 def kindle_languages():
@@ -200,7 +295,8 @@ def run_kfx_output(epub, kfx):
                   % KFX_OUTPUT)
         else:
             try:
-                plugin.cli_main(['calibre-debug', epub, kfx])
+                with environment(previewer_environment()):
+                    plugin.cli_main(['calibre-debug', epub, kfx])
             except (Exception, SystemExit) as e:    # SystemExit: argparse
                 print('ERROR: %s' % (str(e) or type(e).__name__))
     log = out.getvalue()

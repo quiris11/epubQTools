@@ -226,9 +226,19 @@ class EpubQToolsAction(InterfaceAction):
         if kfx_made:
             lines.append(tr('KFX made: %d') % len(kfx_made))
         if no_previewer:
-            lines += ['', tr('KFX was not made: Kindle Previewer was not '
-                             'found. Install it (amazon.com/kindlepreviewer) '
-                             'and fix the books again.')]
+            from .kfx import SETUP_SCRIPT, needs_linux_setup
+            if needs_linux_setup():
+                help_url = tr('https://github.com/quiris11/epubQTools'
+                              '#kfx-on-linux')
+                lines += ['', tr('KFX was not made: Kindle Previewer is not '
+                                 'prepared. On Linux it is prepared with the '
+                                 'script %s (how to do it: %s); then fix the '
+                                 'books again.') % (SETUP_SCRIPT, help_url)]
+            else:
+                lines += ['', tr('KFX was not made: Kindle Previewer was '
+                                 'not found. Install it '
+                                 '(amazon.com/kindlepreviewer) and fix the '
+                                 'books again.')]
         if kfx_failed:
             lines += ['', tr('EPUB saved, KFX not made (see details):'),
                       titles(kfx_failed)]

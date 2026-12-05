@@ -70,6 +70,15 @@ POLISH = {
     'KFX nie powstał: nie znaleziono programu Kindle Previewer. '
     'Zainstaluj go (amazon.com/kindlepreviewer) i popraw książki '
     'jeszcze raz.',
+    'KFX was not made: Kindle Previewer is not prepared. On Linux it is '
+    'prepared with the script %s (how to do it: %s); then fix the books '
+    'again.':
+    'KFX nie powstał: Kindle Previewer nie jest przygotowany. Na Linuksie '
+    'przygotowuje go skrypt %s (jak to zrobić: %s); potem popraw książki '
+    'jeszcze raz.',
+    'https://github.com/quiris11/epubQTools#kfx-on-linux':
+    'https://github.com/quiris11/epubQTools/blob/master/README.pl.md'
+    '#kfx-na-linuksie',
     'EPUB saved, KFX not made (see details):':
     'EPUB zapisany, KFX nie powstał (zob. szczegóły):',
     'Writing the metadata to the KFX': 'Zapisywanie metadanych w KFX',
@@ -178,6 +187,10 @@ POLISH = {
     'Margines jest zapisywany w resecie CSS, więc ta opcja działa tylko '
     'z „Dołącz reset CSS”.',
     'KFX format for Kindle': 'Format KFX dla Kindle',
+    'On Linux, Kindle Previewer must first be prepared with the script %s '
+    '– <a href="%s">how to do it</a>':
+    'Na Linuksie Kindle Previewer trzeba najpierw przygotować skryptem %s '
+    '– <a href="%s">jak to zrobić</a>',
     'Make also KFX (needs the KFX Output plugin and Kindle Previewer)':
     'Zrób też KFX (wymaga wtyczki KFX Output i programu Kindle '
     'Previewer)',

@@ -9,10 +9,11 @@ the menu of the toolbar button)."""
 
 from qt.core import (QButtonGroup, QCheckBox, QComboBox, QGroupBox,
                      QHBoxLayout, QLabel, QPoint, QPushButton, QRadioButton,
-                     QSpinBox, QTimer, QVBoxLayout, QWidget)
+                     QSpinBox, Qt, QTimer, QVBoxLayout, QWidget)
 
 from calibre.utils.config import JSONConfig
 
+from .kfx import SETUP_SCRIPT, needs_linux_setup
 from .options import (ALIGN_JUSTIFY, ALIGN_KEEP, ALIGN_LEFT, DEFAULTS,
                       KINDLE_SITES, with_defaults)
 from .options import kindle_site as valid_kindle_site
@@ -22,9 +23,10 @@ from .translations import tr
 # separately on every computer
 prefs = JSONConfig('plugins/epubQTools')
 
-# layout of the settings window: 2 = two columns; calibre remembers the size
-# of the window, so the size saved for an earlier layout is changed once
-SETTINGS_LAYOUT = 2
+# layout of the settings window: 2 = two columns, 3 = with the line about
+# Kindle Previewer on Linux; calibre remembers the size of the window, so
+# the size saved for an earlier layout is changed once
+SETTINGS_LAYOUT = 3
 
 
 def current_settings():
@@ -148,6 +150,18 @@ class ConfigWidget(QWidget):
                'stays as it is. Kindle Previewer needs about a minute or '
                'more for one book.'))
         bl.addWidget(self.make_kfx)
+        if needs_linux_setup():
+            # shown until the script has prepared Kindle Previewer
+            help_url = tr('https://github.com/quiris11/epubQTools'
+                          '#kfx-on-linux')
+            hint = QLabel(
+                tr('On Linux, Kindle Previewer must first be prepared with '
+                   'the script %s – <a href="%s">how to do it</a>')
+                % (SETUP_SCRIPT, help_url), box)
+            hint.setTextFormat(Qt.TextFormat.RichText)
+            hint.setOpenExternalLinks(True)
+            hint.setWordWrap(True)
+            bl.addWidget(hint)
         right.addWidget(box)
 
         box = QGroupBox(tr('Passing to Send to Kindle'), self)
