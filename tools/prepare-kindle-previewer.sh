@@ -221,11 +221,12 @@ unpack_previewer() {
     # the version is in AppxManifest.xml at the top of the msix
     PREVIEWER_VERSION=$(find "$DATA/app.new" -maxdepth 2 -name AppxManifest.xml \
         -exec sed -n 's/.*<Identity[^>]*Version="\([0-9.]*\)".*/\1/p' {} + 2>/dev/null | head -1 || true)
+    # the previous version is kept until the test conversion passes
     if [ -d "$DATA/app" ]; then
         mv -- "$DATA/app" "$DATA/app.old"
     fi
     mv -- "$dir" "$DATA/app"
-    rm -rf -- "$DATA/app.new" "$DATA/app.old"
+    rm -rf -- "$DATA/app.new"
     say "Kindle Previewer ${PREVIEWER_VERSION:-?} w $DATA/app" \
         "Kindle Previewer ${PREVIEWER_VERSION:-?} in $DATA/app"
 }
@@ -259,6 +260,10 @@ prepare_wine() {
 
 write_helpers() {
     step "Pomocnicze skrypty dla KFX Output" "Helper scripts for KFX Output"
+    rm -rf -- "$DATA/bin.old"
+    if [ -n "$OLD_READY" ] && [ -d "$DATA/bin" ]; then
+        cp -a -- "$DATA/bin" "$DATA/bin.old"
+    fi
     mkdir -p "$DATA/bin" "$DATA/prefix/dosdevices"
     # KFX Output reads the results through <WINEPREFIX>/dosdevices/z:
     ln -sfn / "$DATA/prefix/dosdevices/z:"
@@ -383,6 +388,33 @@ EOF
     fi
 }
 
+# Contents of the "ready" file of a working setup from an earlier run: the
+# plugin uses only a finished setup, and when this run fails, the previous
+# Kindle Previewer is brought back.
+OLD_READY=
+FINISHED=
+
+restore_previous() {
+    set +e
+    [ -n "$FINISHED" ] && return
+    rm -rf -- "$DATA/app.new"
+    [ -n "$OLD_READY" ] || return
+    if [ -d "$DATA/app.old" ]; then
+        rm -rf -- "$DATA/app"
+        mv -- "$DATA/app.old" "$DATA/app"
+    fi
+    if [ -d "$DATA/bin.old" ]; then
+        rm -rf -- "$DATA/bin"
+        mv -- "$DATA/bin.old" "$DATA/bin"
+    fi
+    printf '%s\n' "$OLD_READY" > "$DATA/ready"
+    local version
+    version=$(printf '%s\n' "$OLD_READY" | sed -n 's/^version=//p')
+    printf '\n' >&2
+    say "Przywrócony poprzedni Kindle Previewer ${version} – KFX działa tak jak przedtem." \
+        "The previous Kindle Previewer ${version} is brought back - KFX works as before." >&2
+}
+
 main() {
     case "${1:-}" in
         -h|--help) usage; exit 0 ;;
@@ -391,6 +423,11 @@ main() {
     esac
     check_system
     find_installer "${1:-}"
+    if [ -f "$DATA/ready" ] && [ -d "$DATA/app" ]; then
+        OLD_READY=$(cat -- "$DATA/ready")
+    fi
+    trap restore_previous EXIT
+    trap 'exit 130' INT TERM
     # the plugin uses only a finished setup
     rm -f -- "$DATA/ready"
     build_image
@@ -398,8 +435,10 @@ main() {
     prepare_wine
     write_helpers
     test_conversion
+    rm -rf -- "$DATA/app.old" "$DATA/bin.old"
     printf 'script=%s\nversion=%s\nprepared=%s\n' "$SCRIPT_VERSION" "${PREVIEWER_VERSION:-}" \
         "$(date '+%Y-%m-%d %H:%M')" > "$DATA/ready"
+    FINISHED=1
     printf '\n'
     say "Gotowe. Kindle Previewer ${PREVIEWER_VERSION:-} jest przygotowany. W calibre zaznacz w ustawieniach
 epubQTools „Zrób też KFX” (potrzebna jest też wtyczka KFX Output). Instalator
