@@ -329,6 +329,116 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn('* Renamed file "y.epub"', result.stdout)
         self.assertNotIn('--- ', result.stdout)
 
+    def folder_contents(self, folder):
+        """Every file of folder: the entries of an EPUB (without the dates
+        of the ZIP), the text of a log (under one name)."""
+        contents = {}
+        for root, dirs, files in os.walk(folder):
+            for f in files:
+                path = os.path.join(root, f)
+                name = os.path.relpath(path, folder)
+                if f.endswith('.log'):
+                    with open(path, encoding='utf-8') as log:
+                        contents['LOG'] = log.read().replace(folder, 'X')
+                elif zipfile.is_zipfile(path):
+                    with zipfile.ZipFile(path) as z:
+                        contents[name] = [(i, z.read(i)) for i in z.namelist()]
+                else:
+                    with open(path, 'rb') as data:
+                        contents[name] = data.read()
+        return contents
+
+    def run_one_at_a_time_and_at_once(self, *args):
+        """Run the program with args on two copies of the books: without -j
+        and with -j 2. Return both (stdout, stderr, files of the folder),
+        with the name of the folder replaced by X."""
+        results = []
+        for name, jobs in (('one', []), ('two', ['-j', '2'])):
+            folder = os.path.join(self.dir, name)
+            shutil.copytree(self.dir, folder,
+                            ignore=shutil.ignore_patterns('one', 'two'))
+            result = self.run_eqt(*(list(args) + jobs + [folder]))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            results.append((result.stdout.replace(folder, 'X'),
+                            result.stderr.replace(folder, 'X'),
+                            self.folder_contents(folder)))
+        return results
+
+    def test_jobs_fix_same_as_one_at_a_time(self):
+        self.make_full_epub('y.epub', 'Tytuł', 'Autor')
+        self.make_full_epub('z.epub', 'Inny', 'Ktoś')
+        self.make_epub('w.epub', 'Bez rozdziałów', 'Ktoś')
+        # 0 w.epub, 1 y.epub, 2 z.epub, 3 a/x.epub, 4 b/x.epub
+        for args in (['-e', '-t', '-l'], ['-e', '-t', '-v'],
+                     ['-i', '0,2', '-n', '-e', '-t']):
+            one, two = self.run_one_at_a_time_and_at_once(*args)
+            self.assertEqual(one, two, args)
+            if args[0] == '-e':
+                self.assertIn('* Files finished with PROBLEMS (5 of 5):',
+                              one[0])
+                self.assertIn(os.path.join('MOH', 'y_moh.epub'), one[2])
+            shutil.rmtree(os.path.join(self.dir, 'one'))
+            shutil.rmtree(os.path.join(self.dir, 'two'))
+        self.assertIn(os.path.join('MOH', 'Ktoś - Inny_moh.epub'), one[2])
+
+    def test_jobs_without_number_before_directory(self):
+        result = self.run_eqt('-ej', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('* Files finished with PROBLEMS (2 of 2):',
+                      result.stdout)
+
+    def test_jobs_ignored_without_fix_or_epubcheck(self):
+        result = self.run_eqt('-n', '-j', '2', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('! WARNING! -j was ignored because it works only with '
+                      '-e or -p.', result.stdout)
+
+    def test_jobs_zero(self):
+        result = self.run_eqt('-e', '-j', '0', self.dir)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('N must be at least 1', result.stderr)
+
+    @unittest.skipIf(sys.platform == 'win32', 'the fake java is a script')
+    def test_jobs_epubcheck_same_as_one_at_a_time(self):
+        """-p with a fake java (prints an error for the books named bad*,
+        writes its arguments to java-args.txt) and an EpubCheck ZIP."""
+        tools = tempfile.mkdtemp(prefix='eqt-tools-')
+        self.addCleanup(shutil.rmtree, tools)
+        with zipfile.ZipFile(os.path.join(tools, 'epubcheck-5.4.0.zip'),
+                             'w') as z:
+            z.writestr('epubcheck-5.4.0/epubcheck.jar', '')
+        java = os.path.join(tools, 'java')
+        with open(java, 'w') as f:
+            f.write('#!%s\nimport os, sys\nargs = sys.argv[1:]\n'
+                    'with open(os.path.join(%r, "java-args.txt"), "a") as f:\n'
+                    '    f.write(" ".join(args[:-1]) + "\\n")\n'
+                    'if os.path.basename(args[-1]).startswith("bad"):\n'
+                    '    sys.stderr.write("ERROR(RSC-001): " + args[-1] + '
+                    '"\\n")\n' % (sys.executable, tools))
+        os.chmod(java, 0o755)
+        self.make_epub('bad.epub', 'T', 'A')
+        self.make_epub('y.epub', 'T', 'A')
+        env = dict(os.environ, PATH=tools + os.pathsep + os.environ['PATH'])
+        run_eqt = self.run_eqt
+        self.run_eqt = lambda *args: subprocess.run(
+            [sys.executable, REPO, '--tools', tools] + list(args),
+            capture_output=True, text=True, cwd=self.dir, env=env)
+        try:
+            one, two = self.run_one_at_a_time_and_at_once('-p', '-v')
+        finally:
+            self.run_eqt = run_eqt
+        self.assertEqual(one, two)
+        self.assertIn('bad.epub: PROBLEMS FOUND...\nDetails:\n'
+                      'ERROR(RSC-001): X%sbad.epub' % os.sep, one[0])
+        self.assertIn('y.epub: OK!', one[0])
+        with open(os.path.join(tools, 'java-args.txt')) as f:
+            calls = f.read().splitlines()
+        # -version, then 4 books one at a time, -version, 4 books at once
+        self.assertEqual(len(calls), 10)
+        self.assertEqual(len([c for c in calls
+                              if '-XX:+UseSerialGC' in c]), 4)
+        self.assertNotIn('-XX:+UseSerialGC', ' '.join(calls[:5]))
+
     def test_missing_directory(self):
         result = self.run_eqt('-q')
         self.assertEqual(result.returncode, 2)

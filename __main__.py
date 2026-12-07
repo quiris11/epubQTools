@@ -17,6 +17,9 @@ import zipfile
 import unicodedata
 
 from datetime import datetime
+from lib import parallel
+from lib.epubchecker import JAVA_OPTIONS_AT_ONCE
+from lib.epubchecker import epubchecker
 from lib.epubqcheck import qcheck
 from lib.epubqcheck import find_opf
 from lib.epubqfix import qfix
@@ -156,6 +159,11 @@ parser.add_argument("-f", "--force",
                     help="overwrite previously generated _moh.epub or "
                     " .mobi files (only with -k or -e)",
                     action="store_true")
+parser.add_argument('-j', '--jobs', nargs='?', type=int, metavar='N',
+                    const=parallel.number_of_processors(),
+                    help='work on N books at once (only with -e or -p; '
+                    'without N: as many as processors, here %d)'
+                    % parallel.number_of_processors())
 parser.add_argument("--fix-missing-container",
                     help="Fix missing META-INF/container.xml file "
                     "and incorrect mimetype file (not first, compressed "
@@ -200,11 +208,28 @@ def individual_without_number(argv):
     return argv
 
 
+def jobs_without_number(argv):
+    """'-j books' (also '-ej books') means -j without a number followed by
+    the directory (with nargs='?' argparse would take 'books' as the
+    number)."""
+    argv = list(argv)
+    for n, a in enumerate(argv[:-1]):
+        if a == '--':
+            break
+        nxt = argv[n + 1]
+        # the letters before j: options without a value (not -i, -l)
+        if ((a == '--jobs' or re.fullmatch(r'-[a-hkm-zA-Z]*j', a)) and
+                not nxt.isdigit() and not nxt.startswith('-')):
+            argv.insert(n + 1, str(parallel.number_of_processors()))
+            break
+    return argv
+
+
 def parse_arguments(argv):
     """Parse argv. '-l books' and '--tools books' without another directory
     mean the option without a value followed by the directory (the value of
     the option given last is taken)."""
-    argv = individual_without_number(argv)
+    argv = jobs_without_number(individual_without_number(argv))
     directory_arg.nargs = '?'
     try:
         args = parser.parse_args(argv)
@@ -230,6 +255,10 @@ def parse_arguments(argv):
                 break
         else:
             parser.error('the following arguments are required: directory')
+    if args.jobs is not None and args.jobs < 1:
+        parser.error('argument -j/--jobs: N must be at least 1')
+    if args.jobs == 1:
+        args.jobs = None            # one book at a time, as without -j
     return args
 
 
@@ -455,6 +484,17 @@ def books(found, base=None):
     finally:
         if quiet:
             quiet.stop()
+
+
+def at_once(func, arg_lists):
+    """-j: call func(*func_args) for every func_args of arg_lists, several
+    at once (see lib/parallel.py), and for every book in order print its
+    messages and yield whether it finished with problems."""
+    for out, err, had_problems in parallel.run(func, arg_lists, args.jobs):
+        sys.stdout.write(out)
+        if err:
+            sys.stderr.write(err)
+        yield had_problems
 
 
 def set_qcheck_mode(on):
@@ -771,6 +811,8 @@ def main():
         print('! WARNING! -w was ignored because it works only with -q.')
     if args.mod and not (args.qcheck or args.epubcheck):
         print('! WARNING! -m was ignored because it works only with -q or -p.')
+    if args.jobs and not (args.epub or args.epubcheck):
+        print('! WARNING! -j was ignored because it works only with -e or -p.')
     if not args.skip_reset_css and not args.epub:
         print('! WARNING! --skip-reset-css was ignored because it works only '
               'with -e.')
@@ -900,29 +942,6 @@ def main():
 
     if args.epubcheck:
 
-        def epubchecker(echp_temp, root, f, epubcheckstr, epubcheckjar):
-            epubchecker_path = os.path.join(
-                echp_temp,
-                epubcheckstr, epubcheckjar
-            )
-            jp = subprocess.Popen([
-                'java', '-Djava.awt.headless=true', '-jar',
-                '%s' % epubchecker_path,
-                '%s' % os.path.join(root, f)
-            ], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                universal_newlines=True)
-            jpout, jperr = jp.communicate()
-            # INFO messages (e.g. RSC-004 for obfuscated fonts) are not
-            # problems
-            if any(line.strip() and not line.startswith('INFO(')
-                   for line in jperr.splitlines()):
-                print(f + ': PROBLEMS FOUND...')
-                print('Details:')
-                print(jperr)
-            else:
-                print(f + ': OK!')
-                print('')
-
         def version_key(name):
             return [int(x) if x.isdigit() else 0
                     for x in name[len('epubcheck-'):-len('.zip')].split('.')]
@@ -962,7 +981,23 @@ def main():
         echpzipfile.extractall(echp_temp)
         counter = 0
 
-        if ind_files:
+        if args.jobs:
+            found = list(ind_files_m if ind_files else
+                         find_moh_files() if args.mod else
+                         find_original_files())
+            exists = [os.path.exists(os.path.join(r, f)) for r, f in found]
+            results = at_once(epubchecker, [
+                (echp_temp, r, f, epubcheckstr, epubcheckjar,
+                 JAVA_OPTIONS_AT_ONCE)
+                for (r, f), e in zip(found, exists) if e])
+            for (root, f), e in zip(books(found), exists):
+                counter += 1
+                if e:
+                    next(results)
+                else:
+                    print('! ERROR! File "%s" not found...' % f)
+            results.close()
+        elif ind_files:
             for root, f in books(ind_files_m):
                 counter += 1
                 if os.path.exists(os.path.join(root, f)):
@@ -993,22 +1028,32 @@ def main():
             shutil.rmtree(os.path.join(uni_dir, tmpSend2KindDir),
                           ignore_errors=True)
         problems = []               # paths of the books with problems
-        for root, f in books(
-                ind_files or
-                [(r, f) for r, f in find_original_files()
-                 if not f.lower().endswith('_org.epub')]):
+        found = (ind_files or
+                 [(r, f) for r, f in find_original_files()
+                  if not f.lower().endswith('_org.epub')])
+        options = (args.force,
+                   args.skip_reset_css, args.tools,
+                   args.skip_hyphenate, args.skip_justify, args.left,
+                   args.remove_colors, args.remove_fonts,
+                   args.fix_missing_container,
+                   args.book_margin, args.skip_hyphenate_headers,
+                   args.skip_page_list)
+        if args.jobs:
+            results = at_once(qfix, [(root, f, moh_dir_for(root)) + options
+                                     for root, f in found])
+        for root, f in books(found):
             counter += 1
-            before = len(problem_files)
-            qfix(root, f, moh_dir_for(root), args.force,
-                 args.skip_reset_css, args.tools,
-                 args.skip_hyphenate, args.skip_justify, args.left,
-                 args.remove_colors, args.remove_fonts,
-                 args.fix_missing_container,
-                 args.book_margin, args.skip_hyphenate_headers,
-                 args.skip_page_list)
-            if len(problem_files) > before:
+            if args.jobs:
+                had_problems = next(results)
+            else:
+                before = len(problem_files)
+                qfix(root, f, moh_dir_for(root), *options)
+                had_problems = len(problem_files) > before
+            if had_problems:
                 problems.append(os.path.normpath(os.path.relpath(
                     os.path.join(root, f), uni_dir)))
+        if args.jobs:
+            results.close()
         if counter == 0:
             print('')
             print('* NO epub files for fixing found!')
