@@ -5662,7 +5662,8 @@ def fix_structure_in_original(root, f, zbf):
 def qfix(root, f, moh_dir, *args, **kwargs):
     """Process one book. An unexpected error stops only this book, not the
     whole batch: it is reported, temporary files are removed and a partly
-    written _moh file is deleted. The _moh file is written to moh_dir.
+    written _moh file is deleted. Ctrl+C also removes the temporary files.
+    The _moh file is written to moh_dir.
     The options are the arguments of _qfix, given in order or by name."""
     newfile = os.path.join(moh_dir, os.path.splitext(f)[0] + '_moh.epub')
     mtime_before = (os.path.getmtime(newfile) if os.path.exists(newfile)
@@ -5670,6 +5671,12 @@ def qfix(root, f, moh_dir, *args, **kwargs):
     tempdirs_before = list(open_tempdirs)
     try:
         return _qfix(root, f, moh_dir, *args, **kwargs)
+    except KeyboardInterrupt:
+        # Ctrl+C: remove the unpacked book (the _moh file is written
+        # atomically, so no part of it is left) and stop the batch
+        for d in [d for d in open_tempdirs if d not in tempdirs_before]:
+            clean_temp(d)
+        raise
     except Exception:
         print('')
         print('! CRITICAL! Unexpected error while processing "%s":' % f)

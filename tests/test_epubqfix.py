@@ -455,6 +455,36 @@ class QfixMissingTextFilesTest(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(d, 'MOH')))
 
 
+class QfixCtrlCTest(unittest.TestCase):
+    """Ctrl+C in the middle of a book stops the batch, but the unpacked
+    book (the temporary folder) is removed and no _moh file is left."""
+
+    def test_ctrl_c_removes_temporary_folder(self):
+        from unittest import mock
+        import lib.epubqfix as epubqfix
+        from tests.test_hyphenation import NCX, OPF
+        unpacked = []
+        unpack = epubqfix.unpack_epub
+
+        def unpack_and_note(source):
+            unpacked.append(unpack(source))
+            return unpacked[-1]
+
+        opf = OPF % '<dc:language>pl</dc:language>'
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(epubqfix, 'unpack_epub', unpack_and_note), \
+                mock.patch.object(epubqfix, 'process_epub',
+                                  side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                qfix_book(d, {'content.opf': opf, 'toc.ncx': NCX,
+                              't.xhtml': XHTML % ''})
+            self.assertTrue(unpacked)
+            self.assertFalse(any(os.path.exists(u) for u in unpacked))
+            self.assertFalse(set(unpacked) & set(epubqfix.open_tempdirs))
+            self.assertFalse(os.path.exists(
+                os.path.join(d, 'MOH', 'b_moh.epub')))
+
+
 RESET_CSS = ('@page { margin: 5pt; } \n'
              '* { adobe-hyphenate: %s !important;\n'
              'hyphens: %s !important;\n'

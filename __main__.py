@@ -978,39 +978,43 @@ def main():
                      'in directory: "' + os.path.normpath(args.tools) +
                      '" Giving up...')
         echp_temp = tempfile.mkdtemp(suffix='', prefix='quiris-tmp-')
-        echpzipfile.extractall(echp_temp)
-        counter = 0
+        try:
+            echpzipfile.extractall(echp_temp)
+            counter = 0
 
-        if args.jobs:
-            found = list(ind_files_m if ind_files else
-                         find_moh_files() if args.mod else
-                         find_original_files())
-            exists = [os.path.exists(os.path.join(r, f)) for r, f in found]
-            results = at_once(epubchecker, [
-                (echp_temp, r, f, epubcheckstr, epubcheckjar,
-                 JAVA_OPTIONS_AT_ONCE)
-                for (r, f), e in zip(found, exists) if e])
-            for (root, f), e in zip(books(found), exists):
-                counter += 1
-                if e:
-                    next(results)
-                else:
-                    print('! ERROR! File "%s" not found...' % f)
-            results.close()
-        elif ind_files:
-            for root, f in books(ind_files_m):
-                counter += 1
-                if os.path.exists(os.path.join(root, f)):
+            if args.jobs:
+                found = list(ind_files_m if ind_files else
+                             find_moh_files() if args.mod else
+                             find_original_files())
+                exists = [os.path.exists(os.path.join(r, f)) for r, f in found]
+                results = at_once(epubchecker, [
+                    (echp_temp, r, f, epubcheckstr, epubcheckjar,
+                     JAVA_OPTIONS_AT_ONCE)
+                    for (r, f), e in zip(found, exists) if e])
+                for (root, f), e in zip(books(found), exists):
+                    counter += 1
+                    if e:
+                        next(results)
+                    else:
+                        print('! ERROR! File "%s" not found...' % f)
+                results.close()
+            elif ind_files:
+                for root, f in books(ind_files_m):
+                    counter += 1
+                    if os.path.exists(os.path.join(root, f)):
+                        epubchecker(echp_temp, root, f, epubcheckstr,
+                                    epubcheckjar)
+                    else:
+                        print('! ERROR! File "%s" not found...' % f)
+            else:
+                for root, f in books(find_moh_files() if args.mod else
+                                     find_original_files()):
+                    counter += 1
                     epubchecker(echp_temp, root, f, epubcheckstr,
                                 epubcheckjar)
-                else:
-                    print('! ERROR! File "%s" not found...' % f)
-        else:
-            for root, f in books(find_moh_files() if args.mod else
-                                 find_original_files()):
-                counter += 1
-                epubchecker(echp_temp, root, f, epubcheckstr, epubcheckjar)
-        shutil.rmtree(echp_temp, ignore_errors=True)
+        finally:
+            # also after Ctrl+C
+            shutil.rmtree(echp_temp, ignore_errors=True)
         if counter == 0:
             print('')
             print('* NO epub files for checking found!')
@@ -1172,5 +1176,24 @@ def main():
     return 0
 
 
+def interrupted():
+    """Ctrl+C: remove the temporary folders of the books being processed
+    and end with one line instead of a traceback."""
+    from lib.epubqfix import clean_temp, open_tempdirs
+    for d in list(open_tempdirs):
+        try:
+            clean_temp(d)
+        except OSError:
+            pass
+    if quiet:
+        quiet.stop()
+    print('')
+    print('! Interrupted (Ctrl+C). Temporary files removed.')
+    return 130
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(interrupted())

@@ -849,57 +849,58 @@ def qcheck(root, _file, alter, mod, is_list_fonts, skip_font_mime=False,
         ):
             temp_font_dir = tempfile.mkdtemp()
             try:
-                epubfile.extract(singlefile, temp_font_dir)
-            except zipfile.BadZipfile:
-                print(_file_dec + 'Font file: ' + singlefile +
-                      ' is corrupted!')
-                continue
-            is_empty = False
-            try:
-                if os.path.getsize(
-                        os.path.join(temp_font_dir, singlefile)
-                ) == 0:
-                    print('%sERROR! Font file "%s" is EMPTY!'
-                          % (_file_dec, singlefile))
+                try:
+                    epubfile.extract(singlefile, temp_font_dir)
+                except zipfile.BadZipfile:
+                    print(_file_dec + 'Font file: ' + singlefile +
+                          ' is corrupted!')
+                    continue
+                is_empty = False
+                try:
+                    if os.path.getsize(
+                            os.path.join(temp_font_dir, singlefile)
+                    ) == 0:
+                        print('%sERROR! Font file "%s" is EMPTY!'
+                              % (_file_dec, singlefile))
+                        is_empty = True
+                except (OSError, IOError) as e:
                     is_empty = True
-            except (OSError, IOError) as e:
-                is_empty = True
-                print('%sERROR! Problem with file "%s": %s'
-                      % (_file_dec, os.path.basename(singlefile), e))
-            if not is_empty:
-                is_font, signature = check_font(
-                    os.path.join(temp_font_dir, singlefile)
-                )
-                if not is_font:
-                    print('%sERROR! Font file "%s" is probably encrypted.'
-                          ' Incorrect signature %r.'
-                          % (_file_dec, singlefile, signature))
-                elif is_list_fonts:
-                    with open(os.path.join(temp_font_dir, singlefile),
-                              'rb') as f:
-                        c = f.read()
-                        try:
-                            print(
-                                '%sFont info for %s, Family name: "%s", '
-                                'isRegular: %s, isBold: %s, isItalic: %s' %
-                                (
-                                    _file_dec,
-                                    singlefile,
-                                    list_font_basic_properties(c)[0],
-                                    list_font_basic_properties(c)[1],
-                                    list_font_basic_properties(c)[2],
-                                    list_font_basic_properties(c)[3]
+                    print('%sERROR! Problem with file "%s": %s'
+                          % (_file_dec, os.path.basename(singlefile), e))
+                if not is_empty:
+                    is_font, signature = check_font(
+                        os.path.join(temp_font_dir, singlefile)
+                    )
+                    if not is_font:
+                        print('%sERROR! Font file "%s" is probably encrypted.'
+                              ' Incorrect signature %r.'
+                              % (_file_dec, singlefile, signature))
+                    elif is_list_fonts:
+                        with open(os.path.join(temp_font_dir, singlefile),
+                                  'rb') as f:
+                            c = f.read()
+                            try:
+                                print(
+                                    '%sFont info for %s, Family name: "%s", '
+                                    'isRegular: %s, isBold: %s, isItalic: %s' %
+                                    (
+                                        _file_dec,
+                                        singlefile,
+                                        list_font_basic_properties(c)[0],
+                                        list_font_basic_properties(c)[1],
+                                        list_font_basic_properties(c)[2],
+                                        list_font_basic_properties(c)[3]
+                                    )
                                 )
-                            )
-                        except (fntutls.UnsupportedFont,
-                                struct.error) as e:
-                            print(
-                                '%sERROR! Problem with font file "%s": %s' %
-                                (_file_dec, singlefile, e)
-                            )
-
-            if os.path.isdir(temp_font_dir):
-                shutil.rmtree(temp_font_dir)
+                            except (fntutls.UnsupportedFont,
+                                    struct.error) as e:
+                                print(
+                                    '%sERROR! Problem with font file '
+                                    '"%s": %s' % (_file_dec, singlefile, e)
+                                )
+            finally:
+                # also for a corrupted font and after Ctrl+C
+                shutil.rmtree(temp_font_dir, ignore_errors=True)
         elif singlefile.lower().endswith('.css'):
             check_css(epubfile.read(singlefile).decode('utf-8', 'replace'),
                       singlefile, _file_dec, skip_css_warnings)
