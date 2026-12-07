@@ -433,6 +433,28 @@ class QfixMissingCoverImageTest(unittest.TestCase):
                 self.assertIn(b'href="images/191.png"', z.read('content.opf'))
 
 
+class QfixMissingTextFilesTest(unittest.TestCase):
+    """A book whose OPF lists XHTML files it lacks is skipped with one
+    message, not a traceback from the first step that opens them."""
+
+    def test_missing_xhtml(self):
+        from tests.test_hyphenation import NCX, OPF
+        opf = OPF.replace(
+            '</manifest>', '<item id="c" href="Text/c1.xhtml" '
+            'media-type="application/xhtml+xml"/></manifest>').replace(
+            '</spine>', '<itemref idref="c"/></spine>') % (
+            '<dc:language>pl</dc:language>')
+        with tempfile.TemporaryDirectory() as d:
+            out = qfix_book(d, {'content.opf': opf, 'toc.ncx': NCX,
+                                't.xhtml': XHTML % ''})
+            self.assertNotIn('Traceback', out)
+            self.assertIn('! CRITICAL! 1 of 2 text (XHTML) files listed in '
+                          'the book are missing (e.g. "Text/c1.xhtml"). '
+                          'Unable to proceed...', out)
+            self.assertIn('FINISH (with PROBLEMS)', out)
+            self.assertFalse(os.path.exists(os.path.join(d, 'MOH')))
+
+
 RESET_CSS = ('@page { margin: 5pt; } \n'
              '* { adobe-hyphenate: %s !important;\n'
              'hyphens: %s !important;\n'

@@ -4961,6 +4961,13 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     fix_ncx(opftree, opf_dir_abs)
 
     _xhtml_files, _xhtml_file_paths = find_xhtml_files(opf_dir_abs, opftree)
+    missing = [p for f, p in zip(_xhtml_files, _xhtml_file_paths)
+               if not os.path.isfile(f)]
+    if missing:
+        print('! CRITICAL! %d of %d text (XHTML) files listed in the book '
+              'are missing (e.g. "%s"). Unable to proceed...'
+              % (len(missing), len(_xhtml_files), missing[0]))
+        return True
 
     opftree = fix_various_opf_problems(opftree, opf_dir_abs, _xhtml_files,
                                        _xhtml_file_paths)
