@@ -289,6 +289,7 @@ included):
 ```
 python3 epubQTools-1.3 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
 python3 epubQTools-1.3 -i -e ~/Books   # choose from a list which books to fix
+python3 epubQTools-1.3 -e -j ~/Books   # fix all books, several at once (faster)
 python3 epubQTools-1.3 -q ~/Books      # check the books and list their problems
 ```
 Books already fixed are skipped (`-f` fixes them again).
@@ -314,6 +315,11 @@ prepares them for Send to Kindle. `-h` lists all options in short.
 | `-i` | Shows the list of books to choose from. With numbers it takes the books with these numbers from the list: `-i 3`, `-i 1,3,5-7`. |
 | `-m` | With `-q` or `-p`: checks the fixed books (`_moh.epub`) instead of the originals. |
 | `-f` | Fixes (`-e`) or converts (`-k`) again the books done before, replacing the earlier results. |
+
+#### Faster
+| Option | What it does |
+|---|---|
+| `-j [N]` | With `-e` or `-p`: works on N books at once, which is faster on a computer with several processors. Without N: as many books at once as the computer has processors (`-h` shows how many). The messages are the same and in the same order as without `-j`. The other steps (`-n`, `-t`, `-k`, `-q`) still go one book at a time. Every book done at once needs its own memory (with `-p` also its own Java), so if the computer slows down, give a smaller N, e.g. `-j 4`. |
 
 #### How to fix (with `-e`)
 In the terminal the CSS reset and the hyphenation of headings are on; `-c -r`

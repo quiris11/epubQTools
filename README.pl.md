@@ -290,6 +290,7 @@ Na końcu polecenia podajesz katalog z książkami (razem z podkatalogami):
 ```
 python3 epubQTools-1.3 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
 python3 epubQTools-1.3 -i -e ~/Książki   # wybierz z listy, które książki poprawić
+python3 epubQTools-1.3 -e -j ~/Książki   # popraw wszystkie książki, kilka naraz (szybciej)
 python3 epubQTools-1.3 -q ~/Książki      # sprawdź książki i wypisz ich problemy
 ```
 Książki już poprawione są pomijane (`-f` poprawia je ponownie).
@@ -316,6 +317,11 @@ i przygotowuje do Send to Kindle. `-h` pokazuje krótko wszystkie opcje
 | `-i` | Pokazuje listę książek do wyboru. Z numerami bierze książki o tych numerach z listy: `-i 3`, `-i 1,3,5-7`. |
 | `-m` | Z `-q` albo `-p`: sprawdza poprawione książki (`_moh.epub`) zamiast oryginałów. |
 | `-f` | Poprawia (`-e`) albo zamienia (`-k`) ponownie książki zrobione wcześniej, zastępując poprzednie wyniki. |
+
+#### Szybciej
+| Opcja | Co robi |
+|---|---|
+| `-j [N]` | Z `-e` albo `-p`: pracuje na N książkach naraz, co jest szybsze na komputerze z kilkoma procesorami. Bez N: tyle książek naraz, ile komputer ma procesorów (ile – pokazuje `-h`). Komunikaty są takie same i w tej samej kolejności jak bez `-j`. Pozostałe kroki (`-n`, `-t`, `-k`, `-q`) idą jak dotąd po jednej książce. Każda książka robiona naraz zajmuje osobno pamięć (z `-p` także osobną Javę), więc gdy komputer zwalnia, podaj mniejsze N, np. `-j 4`. |
 
 #### Jak poprawiać (z `-e`)
 W terminalu reset CSS i dzielenie nagłówków są włączone; `-c -r` daje ten sam
