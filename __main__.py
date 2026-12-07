@@ -847,11 +847,19 @@ def main():
         print('')
         counter = 0
         if ind_files:
-            for ind_root, ind_file in books(ind_files):
+            for n, (ind_root, ind_file) in enumerate(books(ind_files)):
                 counter += 1
-                epbzf = zipfile.ZipFile(os.path.join(ind_root, ind_file))
-                opf_root, opf_path = find_opf(epbzf)
-                rename_files(opf_path, ind_root, epbzf, ind_file, ind_file)
+                try:
+                    epbzf = zipfile.ZipFile(os.path.join(ind_root, ind_file))
+                except zipfile.BadZipfile as e:
+                    print('! CRITICAL! Problem with file "%s": %s'
+                          % (ind_file, e))
+                    continue
+                with epbzf:
+                    opf_root, opf_path = find_opf(epbzf)
+                    # the later steps (-e, -q, -t...) work on the new name
+                    ind_files[n] = (ind_root, rename_files(
+                        opf_path, ind_root, epbzf, ind_file, ind_file))
         else:
             for root, f in books(find_original_files()):
                 counter += 1

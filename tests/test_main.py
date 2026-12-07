@@ -181,6 +181,59 @@ class CommandLineTest(unittest.TestCase):
                     title, ' id="%s"' % creator_id if creator_id else '',
                     creator, extra))
 
+    def make_full_epub(self, name, title, creator):
+        """A book qfix (-e) accepts: a nav document and one chapter."""
+        page = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://'
+                'www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/'
+                'ops"><head><title>%s</title></head><body>%s</body></html>')
+        with zipfile.ZipFile(os.path.join(self.dir, name), 'w') as z:
+            z.writestr('mimetype', 'application/epub+zip')
+            z.writestr(
+                'META-INF/container.xml',
+                '<?xml version="1.0"?><container version="1.0" xmlns="urn:'
+                'oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                '<rootfile full-path="content.opf" media-type="application/'
+                'oebps-package+xml"/></rootfiles></container>')
+            z.writestr(
+                'content.opf',
+                '<?xml version="1.0"?><package xmlns="http://www.idpf.org/'
+                '2007/opf" version="3.0" unique-identifier="id"><metadata '
+                'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier '
+                'id="id">x</dc:identifier><dc:title>%s</dc:title><dc:creator>'
+                '%s</dc:creator><dc:language>pl</dc:language></metadata>'
+                '<manifest><item id="nav" href="nav.xhtml" properties="nav" '
+                'media-type="application/xhtml+xml"/><item id="c1" '
+                'href="c1.xhtml" media-type="application/xhtml+xml"/>'
+                '</manifest><spine><itemref idref="c1"/></spine></package>'
+                % (title, creator))
+            z.writestr('nav.xhtml', page % (title, (
+                '<nav epub:type="toc"><ol><li><a href="c1.xhtml">%s</a>'
+                '</li></ol></nav>' % title)))
+            z.writestr('c1.xhtml', page % (title, '<p>Tekst.</p>'))
+
+    def test_individual_rename_then_later_steps_use_new_name(self):
+        self.make_full_epub('y.epub', 'Tytuł', 'Autor')
+        self.make_full_epub('z.epub', 'Inny', 'Ktoś')
+        # 0 y.epub, 1 z.epub, 2 a/x.epub, 3 b/x.epub
+        result = self.run_eqt('-i', '0,1', '-n', '-e', '-t', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('No such file', result.stdout)
+        self.assertNotIn('not found or already renamed', result.stdout)
+        self.assertEqual(
+            sorted(f for f in os.listdir(self.dir) if f.endswith('.epub')),
+            ['Autor - Tytuł.epub', 'Ktoś - Inny.epub'])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.dir, 'MOH'))),
+                         ['Autor - Tytuł_moh.epub', 'Ktoś - Inny_moh.epub'])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.dir, 'TS2K'))),
+                         ['Inny.epub', 'Tytuł.epub'])
+
+    def test_individual_rename_skips_broken_zip(self):
+        # a/x.epub and b/x.epub are empty files, not ZIP archives
+        result = self.run_eqt('-i', '0', '-n', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('! CRITICAL! Problem with file "x.epub"',
+                      result.stdout)
+
     def test_fix_missing_container_repairs_mimetype(self):
         path = os.path.join(self.dir, 'y.epub')
         self.make_epub('y.epub', 'Tytuł', 'Autor')

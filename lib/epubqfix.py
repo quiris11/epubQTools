@@ -261,10 +261,13 @@ def author_names(opftree):
 
 
 def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
+    """Rename the book to 'author - title.epub'. Return the name the file
+    has afterwards (the old one if renaming was not needed or failed), so
+    the later steps of -i find the book."""
     import unicodedata
 
     if _filename.endswith('_moh.epub'):
-        return 0
+        return _filename
     try:
         opftree = etree.fromstring(_epubfile.read(opf_path))
     except etree.XMLSyntaxError as e:
@@ -274,18 +277,18 @@ def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
         try:
             opftree = etree.parse(opfstring, recover_parser)
         except etree.XMLSyntaxError:
-            return None
+            return _filename
     try:
         tit = etree.XPath('//dc:title/text()', namespaces=DCNS)(opftree)[0]
     except Exception:
         print('! ERROR! Renaming file "%s" failed - dc:title (book title) '
               'not found.' % _file_dec)
-        return 0
+        return _filename
     crs = author_names(opftree)
     if len(crs) == 0:
         print('! ERROR! Renaming file "%s" failed - dc:creator (book author) '
               'not found.' % _file_dec)
-        return 0
+        return _filename
     else:
         cr = ''
         for c in crs:
@@ -300,16 +303,15 @@ def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
     if cr == '':
         print('! ERROR! Renaming file "%s" failed - dc:creator (book author) '
               'is empty.' % _file_dec)
-        return 0
+        return _filename
     if tit == '':
         print('! ERROR! Renaming file "%s" failed - dc:title (book title) '
               'is empty.' % _file_dec)
-        return 0
+        return _filename
     # Composed (NFC) letters: APFS keeps names as given, so NFD names would
     # stay decomposed and Send to Kindle shows them so.
     nfname = unicodedata.normalize('NFC', safe_file_name(cr + ' - ' + tit))
     nfc_filename = unicodedata.normalize('NFC', _filename)
-    is_renamed = False
     counter = 1
     while True:
         if nfc_filename in (nfname + '.epub',
@@ -321,7 +323,7 @@ def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
                 os.rename(os.path.join(_root, _filename),
                           os.path.join(_root, nfc_filename))
                 print('* Renamed file "%s" to composed letters.' % _file_dec)
-                is_renamed = True
+                return nfc_filename
             break
         elif not os.path.exists(os.path.join(_root, nfname + '.epub')):
             _epubfile.close()
@@ -330,8 +332,7 @@ def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
             print('* Renamed file "%s" to "%s.epub".' % (
                 _file_dec, nfname
             ))
-            is_renamed = True
-            break
+            return nfname + '.epub'
         elif not os.path.exists(os.path.join(_root, nfname + ' (' +
                                 str(counter) + ').epub')):
             _epubfile.close()
@@ -341,12 +342,11 @@ def rename_files(opf_path, _root, _epubfile, _filename, _file_dec):
             print('* Renamed file "%s" to "%s (%s).epub"' % (
                 _file_dec, nfname, str(counter)
             ))
-            is_renamed = True
-            break
+            return nfname + ' (' + str(counter) + ').epub'
         else:
             counter += 1
-    if not is_renamed:
-        print('* Renaming file "%s" is not needed.' % _file_dec)
+    print('* Renaming file "%s" is not needed.' % _file_dec)
+    return _filename
 
 
 def check_font(path):
