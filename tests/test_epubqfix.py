@@ -389,6 +389,50 @@ class QfixBrokenXhtmlTest(unittest.TestCase):
         self.assertIn('File skipped: t.xhtml. NOT well formed', out)
 
 
+def qfix_book(d, files, name='b.epub'):
+    """Pack the files (content.opf in the root folder) into d/name and run
+    qfix like -e -f; return the printed text."""
+    with zipfile.ZipFile(os.path.join(d, name), 'w') as z:
+        z.writestr('mimetype', 'application/epub+zip')
+        z.writestr(
+            'META-INF/container.xml',
+            '<?xml version="1.0"?><container version="1.0" xmlns='
+            '"urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="content.opf" media-'
+            'type="application/oebps-package+xml"/></rootfiles>'
+            '</container>')
+        for path, text in files.items():
+            z.writestr(path, text)
+    out = io.StringIO()
+    with redirect_stdout(out):
+        qfix(d, name, os.path.join(d, 'MOH'), True, False,
+             None, True, True, False, False, False, False, None,
+             True, False)
+    return out.getvalue()
+
+
+class QfixMissingCoverImageTest(unittest.TestCase):
+    """The cover image named in the OPF is not in the book: the book is
+    finished without renaming it (not a NameError on macOS/Linux)."""
+
+    def test_missing_cover_image(self):
+        from tests.test_hyphenation import NCX, OPF
+        opf = OPF.replace(
+            '</manifest>', '<item id="img" href="images/191.png" '
+            'media-type="image/png"/></manifest>') % (
+            '<dc:language>pl</dc:language><meta name="cover" '
+            'content="img"/>')
+        with tempfile.TemporaryDirectory() as d:
+            out = qfix_book(d, {'content.opf': opf, 'toc.ncx': NCX,
+                                't.xhtml': XHTML % ''})
+            self.assertNotIn('CRITICAL', out)
+            self.assertIn('! WARNING! File "images/191.png" is listed in '
+                          'the book, but it does not exist. It was not '
+                          'renamed.', out)
+            with zipfile.ZipFile(os.path.join(d, 'MOH', 'b_moh.epub')) as z:
+                self.assertIn(b'href="images/191.png"', z.read('content.opf'))
+
+
 RESET_CSS = ('@page { margin: 5pt; } \n'
              '* { adobe-hyphenate: %s !important;\n'
              'hyphens: %s !important;\n'

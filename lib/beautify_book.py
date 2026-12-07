@@ -270,15 +270,15 @@ def rename_file(opftree, ncxtree, epub_dir, old_name_path, new_name_path):
                     posixpath.normpath(new_path), ncx_dir or '.') +
                     sep + frag)
 
+    if not os.path.isfile(os.path.join(epub_dir, old_name_path)):
+        print('! WARNING! File "' + old_name_path + '" is listed in the '
+              'book, but it does not exist. It was not renamed.')
+        return opftree, ncxtree
     opftree, is_updated = update_opf(opftree, old_name_path, new_name_path)
     if is_updated:
-        try:
-            os.rename(os.path.join(epub_dir, old_name_path),
-                      os.path.join(epub_dir, new_name_path))
-        except WindowsError:
-            os.unlink(os.path.join(epub_dir, new_name_path))
-            os.rename(os.path.join(epub_dir, old_name_path),
-                      os.path.join(epub_dir, new_name_path))
+        # os.replace also overwrites an existing file on Windows
+        os.replace(os.path.join(epub_dir, old_name_path),
+                   os.path.join(epub_dir, new_name_path))
         ncxtree = update_ncx(ncxtree, old_name_path, new_name_path)
         update_css(opftree, epub_dir, old_name_path, new_name_path)
         fix_references_in_xhtml(opftree, epub_dir, old_name_path,
@@ -312,13 +312,10 @@ def rename_calibre_cover(opftree, ncxtree, epub_dir):
             most_xthml_dir = most_common(xhtml_dirs)
             if most_xthml_dir != '':
                 pass
-            try:
-                rename_file(
-                    opftree, ncxtree, epub_dir, r.get('href'),
-                    os.path.join(most_xthml_dir, 'cover.html')
-                )
-            except WindowsError:
-                pass
+            rename_file(
+                opftree, ncxtree, epub_dir, r.get('href'),
+                os.path.join(most_xthml_dir, 'cover.html')
+            )
 
 
 def rename_cover_img(opftree, ncxtree, epub_dir):
