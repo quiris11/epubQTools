@@ -211,7 +211,7 @@ A book can also be copied to a Kindle as a KFX file over a USB cable, without
 Send to Kindle. This is done by the [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
 plugin (by John Howell) together with Amazon's
 [Kindle Previewer](https://kdp.amazon.com/help/topic/G202131170), which runs on
-Windows and macOS.
+Windows and macOS (on Linux see [below](#kfx-on-linux)).
 
 On the newest readers (e.g. the Kindle Paperwhite from 2026) KFX is a better
 choice than AZW3. In an AZW3 file copied over a cable the notes do not open in
@@ -250,6 +250,53 @@ plugin the books are fixed without KFX.
 Copy the KFX file to your Kindle over a USB cable (the `documents` folder).
 Do not convert such a book to KFX with the usual calibre conversion - it would
 lose the hyphenation.
+
+### KFX on Linux
+There is no Linux version of Kindle Previewer. Its Windows version can run under
+Wine in a container (podman), and the script `prepare-kindle-previewer.sh`
+prepares all of it. After that **Make also KFX** works the same as on Windows
+and macOS. This is made only for the epubQTools plugin: the usual calibre
+conversion to KFX does not use it.
+
+You need:
+- a computer with an Intel or AMD 64-bit processor (not ARM, e.g. not
+  a Raspberry Pi), at least 4 GB of memory and about 6 GB of free disk space;
+- podman (Fedora: `sudo dnf install podman`, Debian and Ubuntu:
+  `sudo apt install podman`);
+- calibre from the calibre website or from the packages of your distribution
+  (calibre installed as a Flatpak or a Snap cannot start podman), with the
+  KFX Output plugin.
+
+How to do it:
+1. Download Kindle Previewer **for Windows** from
+   [Amazon's page](https://kdp.amazon.com/help/topic/G202131170) (the file
+   `KindlePreviewerSetup.exe`) into the Downloads folder.
+2. Download the script [prepare-kindle-previewer.sh](https://github.com/quiris11/epubQTools/releases/latest/download/prepare-kindle-previewer.sh).
+3. Run it in a terminal: `bash ~/Downloads/prepare-kindle-previewer.sh`
+4. Wait for "Done" - the first time about 10 minutes, mostly downloading Wine.
+   At the end the script converts a small test book, so "Done" means that
+   Kindle Previewer works.
+5. In calibre turn on **Make also KFX** in the epubQTools settings.
+
+The script needs no administrator password and installs nothing in the system:
+it makes a container image with Wine (about 2.6 GB), unpacks Kindle Previewer
+into `~/.local/share/epubQTools/kindle-previewer` (about 0.9 GB) and keeps the
+Wine settings in a podman volume (about 1.6 GB). The Kindle Previewer installer
+is not needed after that. `bash prepare-kindle-previewer.sh --remove` removes
+everything it made.
+
+To update Kindle Previewer, download the new installer to Downloads and run
+the script again (about a minute). If the new version does not pass the test
+conversion, the script brings back the previous one, so KFX keeps working.
+A new Kindle Previewer may need a newer Wine: then run
+`bash prepare-kindle-previewer.sh --update-wine` (a few minutes; it works
+without the installer too).
+
+Checked on Fedora 45 (podman 6.2, Kindle Previewer 4.0.6). Other distributions
+should work the same, because Wine and Kindle Previewer run in the container,
+but they were not tried. If podman does not work for a normal user (for example
+on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
+(`sudo apt install uidmap`) usually helps.
 
 ### Settings
 | Setting | Default | What it does |
