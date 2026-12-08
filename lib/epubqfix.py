@@ -3471,6 +3471,22 @@ def fill_empty_titles(xhtree, book_title):
     return filled
 
 
+def add_missing_titles(xhtree, book_title):
+    """Add a <title> with the book title to a <head> without one (required
+    in EPUB 2, a warning of EpubCheck in EPUB 3). Return True if a title was
+    added."""
+    added = False
+    for head in xhtree.xpath('//xhtml:head', namespaces=XHTMLNS):
+        if head.find('{%s}title' % XHTMLNS['xhtml']) is not None:
+            continue
+        title = etree.Element('{%s}title' % XHTMLNS['xhtml'])
+        title.text = book_title
+        title.tail = head.text
+        head.insert(0, title)
+        added = True
+    return added
+
+
 def remove_url_line_breaks(xhtree):
     """Remove tabs and line breaks from href and src attributes (invalid in
     URLs; URL parsers drop them anyway, so the targets don't change).
@@ -4883,6 +4899,9 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                                        namespaces=DCNS)).strip()
     if book_title and fill_empty_titles(xhtree, book_title):
         print('* Filled empty <title> with the book title in "%s"'
+              % os.path.basename(xhfile))
+    if book_title and add_missing_titles(xhtree, book_title):
+        print('* Added missing <title> with the book title in "%s"'
               % os.path.basename(xhfile))
 
     fixed_urls = remove_url_line_breaks(xhtree)

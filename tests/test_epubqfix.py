@@ -30,7 +30,7 @@ from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           prepend_note_list_css, note_aside_css,
                           note_aside_resets, inline_block_subjects,
                           mark_inline_block_numbers, NOTE_NUMBER_CSS,
-                          fill_empty_titles,
+                          fill_empty_titles, add_missing_titles,
                           decode_b64_name, deobfuscate_font_data,
                           is_consistent_sfnt, recover_font_key, decrypt_font,
                           decrypt_unlisted_fonts,
@@ -940,6 +940,24 @@ class FillEmptyTitlesTest(unittest.TestCase):
         self.assertFalse(fill_empty_titles(tree, 'Wdowa'))
         self.assertIn('<title>Rozdział</title>', etree.tostring(
             tree, encoding='unicode'))
+
+
+class AddMissingTitlesTest(unittest.TestCase):
+    HTML = FillEmptyTitlesTest.HTML
+
+    def test_missing_title_added(self):
+        tree = etree.fromstring(self.HTML % '<meta charset="UTF-8"/>')
+        self.assertTrue(add_missing_titles(tree, 'Okruchy dnia'))
+        self.assertIn('<head><title>Okruchy dnia</title><meta charset='
+                      '"UTF-8"/></head>', etree.tostring(
+                          tree, encoding='unicode'))
+
+    def test_title_kept(self):
+        for title in ('<title>Rozdział</title>', '<title/>'):
+            tree = etree.fromstring(self.HTML % title)
+            self.assertFalse(add_missing_titles(tree, 'Okruchy dnia'))
+            self.assertIn('<head>%s</head>' % title, etree.tostring(
+                tree, encoding='unicode'))
 
 
 class RemoveUrlLineBreaksTest(unittest.TestCase):
