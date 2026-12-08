@@ -47,6 +47,7 @@ from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           remove_css_colors,
                           move_metadata_namespaces,
                           remove_amzn_attributes, remove_kindle_leftovers,
+                          remove_empty_lang_attributes,
                           kindle_pagebreak_keep_ids,
                           remove_thin_spaces_after_spaces,
                           remove_invisible_runs,
@@ -433,6 +434,32 @@ class QfixMissingCoverImageTest(unittest.TestCase):
                 self.assertIn(b'href="images/191.png"', z.read('content.opf'))
 
 
+class QfixEmptyLangTest(unittest.TestCase):
+    """Empty lang attributes are removed only from EPUB 2 books: EPUB 3
+    allows them (unknown language)."""
+
+    def text_after_qfix(self, version):
+        from tests.test_hyphenation import NCX, OPF
+        opf = OPF.replace('version="2.0"', 'version="%s"' % version) % (
+            '<dc:language>pl</dc:language>')
+        with tempfile.TemporaryDirectory() as d:
+            out = qfix_book(d, {'content.opf': opf, 'toc.ncx': NCX,
+                                't.xhtml': XHTML % '<p><span lang="">x'
+                                '</span></p>'})
+            with zipfile.ZipFile(os.path.join(d, 'MOH', 'b_moh.epub')) as z:
+                return out, z.read('t.xhtml').decode('utf-8')
+
+    def test_epub2(self):
+        out, xhtml = self.text_after_qfix('2.0')
+        self.assertIn('* Removed 1 empty lang attributes from "t.xhtml"', out)
+        self.assertNotIn('lang=""', xhtml)
+
+    def test_epub3(self):
+        out, xhtml = self.text_after_qfix('3.0')
+        self.assertNotIn('empty lang', out)
+        self.assertIn('<span lang="">x</span>', xhtml)
+
+
 class QfixMissingTextFilesTest(unittest.TestCase):
     """A book whose OPF lists XHTML files it lacks is skipped with one
     message, not a traceback from the first step that opens them."""
@@ -722,6 +749,21 @@ class RemoveAmznAttributesTest(unittest.TestCase):
                          '<html xmlns="http://www.w3.org/1999/xhtml">'
                          '<body><p id="p1">Text</p><!-- note --></body>'
                          '</html>')
+
+
+class RemoveEmptyLangAttributesTest(unittest.TestCase):
+    def test_empty_lang_removed(self):
+        tree = etree.fromstring(
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+            '<p lang="en-US" xml:lang="en-US"><span lang="">a</span></p>'
+            '<p><span xml:lang=" " class="c">b</span><span lang="pl">c'
+            '</span></p></body></html>')
+        self.assertEqual(remove_empty_lang_attributes(tree), 2)
+        self.assertEqual(etree.tostring(tree, encoding='unicode'),
+                         '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+                         '<p lang="en-US" xml:lang="en-US"><span>a</span></p>'
+                         '<p><span class="c">b</span><span lang="pl">c'
+                         '</span></p></body></html>')
 
 
 class RemoveKindleLeftoversTest(unittest.TestCase):

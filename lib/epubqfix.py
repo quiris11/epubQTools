@@ -3318,6 +3318,24 @@ def remove_amzn_attributes(xhtree):
     return removed
 
 
+def remove_empty_lang_attributes(xhtree):
+    """Remove empty lang and xml:lang attributes (lang="", left by InDesign
+    on spans): EPUB 2 allows only a language code there (EpubCheck: "must be
+    an RFC 3066 language identifier"). Without them the text takes the
+    language of the parent element. Return the number of removed
+    attributes."""
+    removed = 0
+    for el in xhtree.iter():
+        if not isinstance(el.tag, str):
+            continue
+        for name in ('lang', '{http://www.w3.org/XML/1998/namespace}lang'):
+            value = el.get(name)
+            if value is not None and not value.strip():
+                del el.attrib[name]
+                removed += 1
+    return removed
+
+
 KINDLE_PAGEBREAK = 'mbp_pagebreak'
 # elements that may hold a block (an empty div in place of a removed
 # element with an id)
@@ -4782,6 +4800,14 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
     if removed:
         print('* Removed %d amzn-* attributes from "%s"' %
               (removed, os.path.basename(xhfile)))
+
+    # EPUB 3 allows an empty language (unknown language), EPUB 2 doesn't
+    if opftree.xpath('//opf:package',
+                     namespaces=OPFNS)[0].get('version') != '3.0':
+        removed = remove_empty_lang_attributes(xhtree)
+        if removed:
+            print('* Removed %d empty lang attributes from "%s"' %
+                  (removed, os.path.basename(xhfile)))
 
     removed = remove_kindle_leftovers(xhtree, pagebreak_ids)
     if kindle_leftovers is not None:
