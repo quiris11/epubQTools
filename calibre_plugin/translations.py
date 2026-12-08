@@ -66,10 +66,10 @@ POLISH = {
     'epubQTools: poprawianie książek i robienie KFX (%d)',
     'KFX made: %d': 'Zrobione KFX: %d',
     'KFX was not made: Kindle Previewer was not found. Install it '
-    '(amazon.com/kindlepreviewer) and fix the books again.':
+    '(kdp.amazon.com/help/topic/G202131170) and fix the books again.':
     'KFX nie powstał: nie znaleziono programu Kindle Previewer. '
-    'Zainstaluj go (amazon.com/kindlepreviewer) i popraw książki '
-    'jeszcze raz.',
+    'Zainstaluj go (kdp.amazon.com/help/topic/G202131170) i popraw '
+    'książki jeszcze raz.',
     'KFX was not made: Kindle Previewer is not prepared. On Linux it is '
     'prepared with the script %s (how to do it: %s); then fix the books '
     'again.':

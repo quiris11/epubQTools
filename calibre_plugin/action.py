@@ -237,8 +237,8 @@ class EpubQToolsAction(InterfaceAction):
             else:
                 lines += ['', tr('KFX was not made: Kindle Previewer was '
                                  'not found. Install it '
-                                 '(amazon.com/kindlepreviewer) and fix the '
-                                 'books again.')]
+                                 '(kdp.amazon.com/help/topic/G202131170) '
+                                 'and fix the books again.')]
         if kfx_failed:
             lines += ['', tr('EPUB saved, KFX not made (see details):'),
                       titles(kfx_failed)]
