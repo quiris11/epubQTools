@@ -460,6 +460,33 @@ class QfixEmptyLangTest(unittest.TestCase):
         self.assertIn('<span lang="">x</span>', xhtml)
 
 
+class QfixPackageXmlLangTest(unittest.TestCase):
+    """xml:lang on <package> is removed only from EPUB 2 books: EPUB 3
+    allows it."""
+
+    def opf_after_qfix(self, version):
+        from tests.test_hyphenation import NCX, OPF
+        opf = OPF.replace('version="2.0"', 'version="%s" xml:lang="pl-PL"'
+                          % version) % '<dc:language>pl</dc:language>'
+        with tempfile.TemporaryDirectory() as d:
+            out = qfix_book(d, {'content.opf': opf, 'toc.ncx': NCX,
+                                't.xhtml': XHTML % ''})
+            with zipfile.ZipFile(os.path.join(d, 'MOH', 'b_moh.epub')) as z:
+                return out, z.read('content.opf').decode('utf-8')
+
+    def test_epub2(self):
+        out, opf = self.opf_after_qfix('2.0')
+        self.assertIn('* Removed xml:lang from <package> (not allowed in '
+                      'EPUB 2)...', out)
+        self.assertNotIn('xml:lang', opf)
+        self.assertIn('<dc:language>pl</dc:language>', opf)
+
+    def test_epub3(self):
+        out, opf = self.opf_after_qfix('3.0')
+        self.assertNotIn('Removed xml:lang', out)
+        self.assertIn('xml:lang="pl-PL"', opf)
+
+
 class QfixMissingTextFilesTest(unittest.TestCase):
     """A book whose OPF lists XHTML files it lacks is skipped with one
     message, not a traceback from the first step that opens them."""

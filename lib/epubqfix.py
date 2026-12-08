@@ -2443,6 +2443,17 @@ def book_texts(xhtml_files):
             yield from body.itertext()
 
 
+def remove_package_xml_lang(opftree):
+    """Remove xml:lang from <package> of an EPUB 2 OPF: only EPUB 3 allows
+    it there (EpubCheck: 'attribute "xml:lang" not allowed here'). The
+    language of the book stays in dc:language."""
+    package = opftree.xpath('//opf:package', namespaces=OPFNS)[0]
+    xml_lang = '{http://www.w3.org/XML/1998/namespace}lang'
+    if xml_lang in package.attrib:
+        del package.attrib[xml_lang]
+        print('* Removed xml:lang from <package> (not allowed in EPUB 2)...')
+
+
 def fix_various_opf_problems(soup, tempdir, xhtml_files,
                              xhtml_file_paths):
 
@@ -2621,6 +2632,7 @@ def fix_various_opf_problems(soup, tempdir, xhtml_files,
         print("! No EPUB version found...")
         return soup
     if not book_ver == '3.0':
+        remove_package_xml_lang(soup)
         return soup
     opfmetadata = soup.xpath('//opf:metadata', namespaces=OPFNS)[0]
     creators = soup.xpath('//dc:creator', namespaces=DCNS)
