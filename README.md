@@ -210,7 +210,7 @@ to your Kindle, not your main email.
 A book can also be copied to a Kindle as a KFX file over a USB cable, without
 Send to Kindle. This is done by the [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
 plugin (by John Howell) together with Amazon's
-[Kindle Previewer](https://www.amazon.com/kindlepreviewer), which runs on
+[Kindle Previewer](https://kdp.amazon.com/help/topic/G202131170), which runs on
 Windows and macOS.
 
 On the newest readers (e.g. the Kindle Paperwhite from 2026) KFX is a better
