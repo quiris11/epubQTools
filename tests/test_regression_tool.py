@@ -20,11 +20,16 @@ regression = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(regression)
 
 # a stand-in for epubQTools: copies every book into MOH/<name>_moh.epub,
-# writes "MARK" (from the program directory) into it and prints a message
+# writes "MARK" (from the program directory) into it and prints a message;
+# with -n it first renames the book to "MARK - <name>"
 FAKE_MAIN = '''import os, sys, zipfile
 here = os.path.dirname(os.path.abspath(__file__))
 mark = open(os.path.join(here, 'mark.txt')).read()
 os.makedirs('MOH', exist_ok=True)
+if '-n' in sys.argv:
+    for f in os.listdir('.'):
+        if f.endswith('.epub'):
+            os.rename(f, mark + ' - ' + f)
 for f in sorted(os.listdir('.')):
     if f.endswith('.epub'):
         if 'broken' in f:
@@ -163,6 +168,24 @@ class RegressionToolTest(unittest.TestCase):
                                                     'rc.txt')))
         self.assertEqual(stamp, os.path.getmtime(
             os.path.join(work, 'old', '1', 'rc.txt')))
+
+    @NO_PYTHON
+    def test_run_with_rename(self):
+        # the book has a new name after -n: the run goes on and the
+        # renamed copy stays, so the names are compared too
+        os.makedirs(self.path('books'))
+        write_epub(self.path('books', 'b.epub'), '<p>x</p>')
+        fake_program(self.path('old'), 'one')
+        fake_program(self.path('new'), 'two')
+        work = self.path('work')
+        rc, out = self.run_tool(
+            'run', '--work', work, '--old', self.path('old'),
+            '--new', self.path('new'), '--scan', self.path('books'),
+            '--args=-n', '-j', '1')
+        self.assertEqual(rc, 1)
+        self.assertIn('DIFFERENT FILES  #1  ', out)
+        self.assertEqual(sorted(os.listdir(os.path.join(work, 'new', '1'))),
+                         ['MOH', 'out.txt', 'rc.txt', 'two - b.epub'])
 
     def test_run_refuses_a_used_directory(self):
         self.books()

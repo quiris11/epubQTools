@@ -172,7 +172,9 @@ def process(work, side, nr, book, python, args, timeout):
             ).returncode
         except subprocess.TimeoutExpired:
             rc = 'timeout'
-    os.remove(copy)
+    # with -n the copy may have a new name by now: it stays, to compare it
+    if os.path.exists(copy):
+        os.remove(copy)
     with open(os.path.join(d, 'rc.txt'), 'w') as f:
         f.write('%s\n' % rc)
 
