@@ -212,7 +212,7 @@ na Kindle'a, a nie swoją główną pocztę.
 Książkę można też wgrać na Kindle'a jako plik KFX przez kabel USB, bez Send to
 Kindle. Służy do tego wtyczka [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
 (autor: John Howell) razem z programem
-[Kindle Previewer](https://www.amazon.com/kindlepreviewer) Amazona, który
+[Kindle Previewer](https://kdp.amazon.com/help/topic/G202131170) Amazona, który
 działa na Windows i macOS.
 
 Na najnowszych czytnikach (np. Kindle Paperwhite z 2026 roku) KFX jest lepszym
