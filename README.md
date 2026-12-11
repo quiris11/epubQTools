@@ -366,6 +366,12 @@ The environment variable `NO_COLOR` turns the colors off.
 The tools folder is `~/.local/share/epubQTools/` on Linux and macOS and
 `%LOCALAPPDATA%\epubQTools\` on Windows (another one: `--tools FOLDER`).
 
+## On the blog (in Polish)
+- [Pop-up footnotes on Kindle: five rules I learned after a month of tests](https://blog.blaut.biz/2026/12/przypisy-w-dymkach-na-kindle-piec-zasad-ktore-poznalem-po-miesiacu-prob.html)
+- [Where page numbers in books sent to Kindle come from – and how to add them where there are none](https://blog.blaut.biz/2026/10/skad-sie-biora-numery-stron-w-ksiazkach-wyslanych-na-kindle-i-jak-je-dodac-tam-gdzie-ich-nie-ma.html)
+- [After the epubQTools 1.3 post: why an AZW3 copied by cable lost pop-up notes and the cover](https://blog.blaut.biz/2026/12/po-wpisie-o-epubqtools-1-3-dlaczego-azw3-wgrany-kablem-stracil-dymki-i-okladke.html)
+- Posts about each version: [1.0](https://blog.blaut.biz/2026/11/epubqtools-1-0-poprawianie-e-bookow-teraz-takze-jednym-kliknieciem-w-calibre.html) · [1.1](https://blog.blaut.biz/2026/11/epubqtools-1-1-polskie-e-booki-bez-dziur-miedzy-slowami-takze-na-nowszych-kindle.html) · [1.2](https://blog.blaut.biz/2026/11/epubqtools-1-2-send-to-kindle-we-wtyczce-strony-jak-w-ksiazce-papierowej.html) · [1.2.1](https://blog.blaut.biz/2026/12/epubqtools-1-2-1-poprawka-dzielenia-wyrazow-na-nowszych-kindle.html) · [1.3](https://blog.blaut.biz/2026/12/epubqtools-1-3-kfx-z-dzielenie-wyrazow-zamiast-okrojonego-azw3-na-najnowszych-kindle.html)
+
 ## License
 epubQTools is free software under the GNU Affero General Public License,
 version 3 or later (the file [LICENSE](LICENSE)): everyone may use it, read and
