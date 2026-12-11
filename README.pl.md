@@ -420,6 +420,12 @@ kolorów. Kolory wyłącza zmienna środowiskowa `NO_COLOR`.
 Katalog narzędzi to `~/.local/share/epubQTools/` w Linuksie i macOS oraz
 `%LOCALAPPDATA%\epubQTools\` w Windows (inny: `--tools KATALOG`).
 
+## Na blogu
+- [Przypisy w dymkach na Kindle: pięć zasad, które poznałem po miesiącu prób](https://blog.blaut.biz/2026/12/przypisy-w-dymkach-na-kindle-piec-zasad-ktore-poznalem-po-miesiacu-prob.html)
+- [Skąd się biorą numery stron w książkach wysłanych na Kindle – i jak je dodać tam, gdzie ich nie ma](https://blog.blaut.biz/2026/10/skad-sie-biora-numery-stron-w-ksiazkach-wyslanych-na-kindle-i-jak-je-dodac-tam-gdzie-ich-nie-ma.html)
+- [Po wpisie o epubQTools 1.3: dlaczego AZW3 wgrany kablem stracił dymki i okładkę](https://blog.blaut.biz/2026/12/po-wpisie-o-epubqtools-1-3-dlaczego-azw3-wgrany-kablem-stracil-dymki-i-okladke.html)
+- Wpisy o kolejnych wersjach: [1.0](https://blog.blaut.biz/2026/11/epubqtools-1-0-poprawianie-e-bookow-teraz-takze-jednym-kliknieciem-w-calibre.html) · [1.1](https://blog.blaut.biz/2026/11/epubqtools-1-1-polskie-e-booki-bez-dziur-miedzy-slowami-takze-na-nowszych-kindle.html) · [1.2](https://blog.blaut.biz/2026/11/epubqtools-1-2-send-to-kindle-we-wtyczce-strony-jak-w-ksiazce-papierowej.html) · [1.2.1](https://blog.blaut.biz/2026/12/epubqtools-1-2-1-poprawka-dzielenia-wyrazow-na-nowszych-kindle.html) · [1.3](https://blog.blaut.biz/2026/12/epubqtools-1-3-kfx-z-dzielenie-wyrazow-zamiast-okrojonego-azw3-na-najnowszych-kindle.html)
+
 ## Licencja
 epubQTools to wolne oprogramowanie na licencji GNU Affero General Public
 License w wersji 3 lub nowszej (plik [LICENSE](LICENSE)): każdy może go
