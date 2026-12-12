@@ -109,17 +109,25 @@ Usunięcie: **Ustawienia → Wtyczki**, zaznacz „epubQTools”, **Usuń wtyczk
 ### Używanie
 Zaznacz książki i kliknij **epubQTools**. Strzałka obok przycisku otwiera menu:
 * **Popraw zaznaczone książki** – to samo co przycisk. Poprawiona książka staje
-  się formatem EPUB, a oryginał zostaje w **plikach danych** książki (plik
-  „epubQTools original.epub”). Ponowne poprawianie zawsze zaczyna się od
-  oryginału. Konwersja książki w calibre (np. do MOBI) zaczyna się od
-  poprawionego EPUB.
-* **Przywróć oryginał** – przywraca oryginalny EPUB. W calibre starszym niż 8
-  kopia oryginału zostaje w plikach danych. Format KFX zrobiony przez wtyczkę
-  zostaje bez zmian.
+  się formatem EPUB, a oryginał (najstarsza wersja EPUB, jaką ma calibre)
+  zostaje w **plikach danych** książki (plik „epubQTools original.epub”).
+  Ponowne poprawianie zaczyna się od wersji sprzed poprawki, nie od
+  poprawionego EPUB. Jeśli po poprawce książkę zmieniono w calibre (np.
+  przekonwertowano albo edytowano), ponowne poprawianie zaczyna się od
+  zmienionego EPUB, więc zmiany zostają; ta wersja też trafia do plików danych
+  (plik „epubQTools before fix.epub”). Konwersja książki w calibre (np. do
+  MOBI) zaczyna się od poprawionego EPUB.
+* **Cofnij poprawkę epubQTools** – przywraca EPUB sprzed ostatniej poprawki:
+  zmieniony w calibre, a jeśli takiego nie ma – oryginał.
+* **Przywróć oryginał** – przywraca oryginalny EPUB, bez zmian zrobionych
+  w calibre. W calibre starszym niż 8 kopie zostają w plikach danych.
 * **Przekaż do Send to Kindle…** – otwiera stronę Send to Kindle Amazona
   z poprawionymi książkami gotowymi do wysłania (zob.
   [Przekazywanie do Send to Kindle](#przekazywanie-do-send-to-kindle)).
 * **Ustawienia…** – co zmieniać w książkach (niżej).
+
+Cofnięcie poprawki i przywrócenie oryginału nie zmieniają formatu KFX zrobionego
+przez wtyczkę.
 
 W czasie poprawiania można dalej korzystać z calibre. Na koniec okienko pokazuje
 wynik; **Pokaż szczegóły** pokazuje wszystkie komunikaty. Książek z DRM nie da się
@@ -213,7 +221,7 @@ Książkę można też wgrać na Kindle'a jako plik KFX przez kabel USB, bez Sen
 Kindle. Służy do tego wtyczka [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
 (autor: John Howell) razem z programem
 [Kindle Previewer](https://kdp.amazon.com/help/topic/G202131170) Amazona, który
-działa na Windows i macOS.
+działa na Windows i macOS (na Linuksie – zob. [niżej](#kfx-na-linuksie)).
 
 Na najnowszych czytnikach (np. Kindle Paperwhite z 2026 roku) KFX jest lepszym
 wyborem niż AZW3. W pliku AZW3 wgranym przez kabel przypisy nie otwierają się
@@ -253,6 +261,52 @@ Gotowy plik KFX skopiuj na Kindle'a przez kabel USB (folder `documents`).
 Nie konwertuj takiej książki do KFX zwykłą konwersją calibre – straci podział
 wyrazów.
 
+### KFX na Linuksie
+Kindle Previewer nie ma wersji dla Linuksa. Jego wersja dla Windows może działać
+pod Wine w kontenerze (podman), a wszystko to przygotowuje skrypt
+`prepare-kindle-previewer.sh`. Potem **Zrób też KFX** działa tak samo jak na
+Windows i macOS. To jest zrobione tylko dla wtyczki epubQTools: zwykła
+konwersja calibre do KFX z tego nie korzysta.
+
+Potrzebne są:
+- komputer z 64-bitowym procesorem Intel albo AMD (nie ARM, np. nie Raspberry
+  Pi), co najmniej 4 GB pamięci i około 6 GB wolnego miejsca na dysku;
+- podman (Fedora: `sudo dnf install podman`, Debian i Ubuntu:
+  `sudo apt install podman`);
+- calibre ze strony calibre albo z pakietów dystrybucji (calibre zainstalowane
+  jako Flatpak albo Snap nie może uruchomić podmana), z wtyczką KFX Output.
+
+Jak to zrobić:
+1. Pobierz Kindle Previewer **dla Windows** ze
+   [strony Amazona](https://kdp.amazon.com/help/topic/G202131170) (plik
+   `KindlePreviewerSetup.exe`) do katalogu Pobrane.
+2. Pobierz skrypt [prepare-kindle-previewer.sh](https://github.com/quiris11/epubQTools/releases/latest/download/prepare-kindle-previewer.sh).
+3. Uruchom go w terminalu: `bash ~/Pobrane/prepare-kindle-previewer.sh`
+4. Poczekaj na „Gotowe” – za pierwszym razem około 10 minut, głównie na
+   pobieranie Wine. Na końcu skrypt konwertuje małą próbną książkę, więc
+   „Gotowe” znaczy, że Kindle Previewer działa.
+5. W calibre włącz w ustawieniach epubQTools **Zrób też KFX**.
+
+Skrypt nie potrzebuje hasła administratora i niczego nie instaluje w systemie:
+robi obraz kontenera z Wine (około 2,6 GB), rozpakowuje Kindle Previewer do
+`~/.local/share/epubQTools/kindle-previewer` (około 0,9 GB) i trzyma ustawienia
+Wine w wolumenie podmana (około 1,6 GB). Instalator Kindle Previewer nie jest
+potem potrzebny. `bash prepare-kindle-previewer.sh --remove` usuwa wszystko,
+co zrobił.
+
+Żeby zaktualizować Kindle Previewer, pobierz nowy instalator do katalogu
+Pobrane i uruchom skrypt jeszcze raz (około minuty). Jeśli nowa wersja nie
+przejdzie próbnej konwersji, skrypt przywraca poprzednią, więc KFX dalej
+działa. Nowy Kindle Previewer może potrzebować nowszego Wine – wtedy uruchom
+`bash prepare-kindle-previewer.sh --update-wine` (kilka minut; działa też bez
+instalatora).
+
+Sprawdzone na Fedorze 45 (podman 6.2, Kindle Previewer 4.0.6). Inne
+dystrybucje powinny działać tak samo, bo Wine i Kindle Previewer działają
+w kontenerze, ale nie były próbowane. Jeśli podman nie działa dla zwykłego
+użytkownika (np. na Ubuntu 24.04 i nowszym), skrypt o tym powie; zwykle pomaga
+doinstalowanie `uidmap` (`sudo apt install uidmap`).
+
 ### Ustawienia
 | Ustawienie | Domyślnie | Co robi |
 |---|---|---|
@@ -290,6 +344,7 @@ Na końcu polecenia podajesz katalog z książkami (razem z podkatalogami):
 ```
 python3 epubQTools-1.3 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
 python3 epubQTools-1.3 -i -e ~/Książki   # wybierz z listy, które książki poprawić
+python3 epubQTools-1.3 -e -j ~/Książki   # popraw wszystkie książki, kilka naraz (szybciej)
 python3 epubQTools-1.3 -q ~/Książki      # sprawdź książki i wypisz ich problemy
 ```
 Książki już poprawione są pomijane (`-f` poprawia je ponownie).
@@ -316,6 +371,11 @@ i przygotowuje do Send to Kindle. `-h` pokazuje krótko wszystkie opcje
 | `-i` | Pokazuje listę książek do wyboru. Z numerami bierze książki o tych numerach z listy: `-i 3`, `-i 1,3,5-7`. |
 | `-m` | Z `-q` albo `-p`: sprawdza poprawione książki (`_moh.epub`) zamiast oryginałów. |
 | `-f` | Poprawia (`-e`) albo zamienia (`-k`) ponownie książki zrobione wcześniej, zastępując poprzednie wyniki. |
+
+#### Szybciej
+| Opcja | Co robi |
+|---|---|
+| `-j [N]` | Z `-e` albo `-p`: pracuje na N książkach naraz, co jest szybsze na komputerze z kilkoma procesorami. Bez N: tyle książek naraz, ile komputer ma procesorów (ile – pokazuje `-h`). Komunikaty są takie same i w tej samej kolejności jak bez `-j`. Pozostałe kroki (`-n`, `-t`, `-k`, `-q`) idą jak dotąd po jednej książce. Każda książka robiona naraz zajmuje osobno pamięć (z `-p` także osobną Javę), więc gdy komputer zwalnia, podaj mniejsze N, np. `-j 4`. |
 
 #### Jak poprawiać (z `-e`)
 W terminalu reset CSS i dzielenie nagłówków są włączone; `-c -r` daje ten sam

@@ -106,17 +106,25 @@ To remove it: **Preferences → Plugins**, select "epubQTools", **Remove plugin*
 ### Using
 Select books and click **epubQTools**. The arrow next to the button opens a menu:
 * **Fix the selected books** - the same as the button. The fixed book becomes the
-  EPUB format, the original is kept in the **Data files** of the book (file
-  "epubQTools original.epub"). Fixing a book again always starts from the
-  original. Converting the book in calibre (e.g. to MOBI) starts from the fixed
-  EPUB.
-* **Restore the original** - brings the original EPUB back. In calibre older
-  than 8 the copy of the original stays in the data files. The KFX format made
-  by the plugin stays unchanged.
+  EPUB format, the original (the oldest version of the EPUB that calibre has)
+  is kept in the **Data files** of the book (file "epubQTools original.epub").
+  Fixing a book again starts from the version from before the fix, not from the
+  fixed EPUB. If the book was changed in calibre after the fix (e.g. converted
+  or edited), fixing it again starts from the changed EPUB, so the changes are
+  kept; that version is kept in the data files too (file "epubQTools before
+  fix.epub"). Converting the book in calibre (e.g. to MOBI) starts from the
+  fixed EPUB.
+* **Undo the epubQTools fix** - brings back the EPUB from before the last fix:
+  the one changed in calibre, or else the original.
+* **Restore the original** - brings the original EPUB back, without the changes
+  made in calibre. In calibre older than 8 the copies stay in the data files.
 * **Pass to Send to Kindle…** - opens the Send to Kindle page of Amazon with
   the fixed books ready to send (see
   [Passing to Send to Kindle](#passing-to-send-to-kindle)).
 * **Settings…** - what to change in the books (below).
+
+Undoing the fix and restoring the original leave the KFX format made by the
+plugin unchanged.
 
 You can keep using calibre while the books are being fixed. At the end a window
 shows the result; **Show details** shows all messages. Books with DRM cannot be
@@ -211,7 +219,7 @@ A book can also be copied to a Kindle as a KFX file over a USB cable, without
 Send to Kindle. This is done by the [KFX Output](https://www.mobileread.com/forums/showthread.php?t=272407)
 plugin (by John Howell) together with Amazon's
 [Kindle Previewer](https://kdp.amazon.com/help/topic/G202131170), which runs on
-Windows and macOS.
+Windows and macOS (on Linux see [below](#kfx-on-linux)).
 
 On the newest readers (e.g. the Kindle Paperwhite from 2026) KFX is a better
 choice than AZW3. In an AZW3 file copied over a cable the notes do not open in
@@ -251,6 +259,53 @@ Copy the KFX file to your Kindle over a USB cable (the `documents` folder).
 Do not convert such a book to KFX with the usual calibre conversion - it would
 lose the hyphenation.
 
+### KFX on Linux
+There is no Linux version of Kindle Previewer. Its Windows version can run under
+Wine in a container (podman), and the script `prepare-kindle-previewer.sh`
+prepares all of it. After that **Make also KFX** works the same as on Windows
+and macOS. This is made only for the epubQTools plugin: the usual calibre
+conversion to KFX does not use it.
+
+You need:
+- a computer with an Intel or AMD 64-bit processor (not ARM, e.g. not
+  a Raspberry Pi), at least 4 GB of memory and about 6 GB of free disk space;
+- podman (Fedora: `sudo dnf install podman`, Debian and Ubuntu:
+  `sudo apt install podman`);
+- calibre from the calibre website or from the packages of your distribution
+  (calibre installed as a Flatpak or a Snap cannot start podman), with the
+  KFX Output plugin.
+
+How to do it:
+1. Download Kindle Previewer **for Windows** from
+   [Amazon's page](https://kdp.amazon.com/help/topic/G202131170) (the file
+   `KindlePreviewerSetup.exe`) into the Downloads folder.
+2. Download the script [prepare-kindle-previewer.sh](https://github.com/quiris11/epubQTools/releases/latest/download/prepare-kindle-previewer.sh).
+3. Run it in a terminal: `bash ~/Downloads/prepare-kindle-previewer.sh`
+4. Wait for "Done" - the first time about 10 minutes, mostly downloading Wine.
+   At the end the script converts a small test book, so "Done" means that
+   Kindle Previewer works.
+5. In calibre turn on **Make also KFX** in the epubQTools settings.
+
+The script needs no administrator password and installs nothing in the system:
+it makes a container image with Wine (about 2.6 GB), unpacks Kindle Previewer
+into `~/.local/share/epubQTools/kindle-previewer` (about 0.9 GB) and keeps the
+Wine settings in a podman volume (about 1.6 GB). The Kindle Previewer installer
+is not needed after that. `bash prepare-kindle-previewer.sh --remove` removes
+everything it made.
+
+To update Kindle Previewer, download the new installer to Downloads and run
+the script again (about a minute). If the new version does not pass the test
+conversion, the script brings back the previous one, so KFX keeps working.
+A new Kindle Previewer may need a newer Wine: then run
+`bash prepare-kindle-previewer.sh --update-wine` (a few minutes; it works
+without the installer too).
+
+Checked on Fedora 45 (podman 6.2, Kindle Previewer 4.0.6). Other distributions
+should work the same, because Wine and Kindle Previewer run in the container,
+but they were not tried. If podman does not work for a normal user (for example
+on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
+(`sudo apt install uidmap`) usually helps.
+
 ### Settings
 | Setting | Default | What it does |
 |---|---|---|
@@ -289,6 +344,7 @@ included):
 ```
 python3 epubQTools-1.3 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
 python3 epubQTools-1.3 -i -e ~/Books   # choose from a list which books to fix
+python3 epubQTools-1.3 -e -j ~/Books   # fix all books, several at once (faster)
 python3 epubQTools-1.3 -q ~/Books      # check the books and list their problems
 ```
 Books already fixed are skipped (`-f` fixes them again).
@@ -314,6 +370,11 @@ prepares them for Send to Kindle. `-h` lists all options in short.
 | `-i` | Shows the list of books to choose from. With numbers it takes the books with these numbers from the list: `-i 3`, `-i 1,3,5-7`. |
 | `-m` | With `-q` or `-p`: checks the fixed books (`_moh.epub`) instead of the originals. |
 | `-f` | Fixes (`-e`) or converts (`-k`) again the books done before, replacing the earlier results. |
+
+#### Faster
+| Option | What it does |
+|---|---|
+| `-j [N]` | With `-e` or `-p`: works on N books at once, which is faster on a computer with several processors. Without N: as many books at once as the computer has processors (`-h` shows how many). The messages are the same and in the same order as without `-j`. The other steps (`-n`, `-t`, `-k`, `-q`) still go one book at a time. Every book done at once needs its own memory (with `-p` also its own Java), so if the computer slows down, give a smaller N, e.g. `-j 4`. |
 
 #### How to fix (with `-e`)
 In the terminal the CSS reset and the hyphenation of headings are on; `-c -r`
