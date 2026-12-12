@@ -58,7 +58,8 @@ from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           quote_urls, unquote_urls,
                           fix_mismatched_covers, qfix,
                           remove_spaces_from_names, OPFNS,
-                          declare_epub_prefix, fix_undeclared_prefixes)
+                          declare_epub_prefix, fix_undeclared_prefixes,
+                          remove_undeclared_mbp_meta)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -1031,6 +1032,69 @@ class DeclareEpubPrefixTest(unittest.TestCase):
             for name in ('a.html', 'style.css'):
                 self.assertEqual(texts[name],
                                  files[name].replace('\n', '\r\n'))
+
+
+class RemoveUndeclaredMbpMetaTest(unittest.TestCase):
+    # Instapaper: <mbp:meta> in the navPoints without xmlns:mbp
+    NCX = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" '
+           'version="2005-1">\n'
+           '    <navMap>\n'
+           '        <navPoint id="n1" playOrder="1">\n'
+           '            <navLabel><text>A</text></navLabel>\n'
+           '            <content src="a.html"/>\n'
+           '            <mbp:meta name="author">press.pl</mbp:meta>\n'
+           '        </navPoint>\n'
+           '        <navPoint id="n2" playOrder="2">\n'
+           '            <navLabel><text>B</text></navLabel>\n'
+           '            <content src="b.html"/>\n'
+           '            <mbp:meta name="description"/>\n'
+           '        </navPoint>\n'
+           '    </navMap>\n'
+           '</ncx>\n')
+
+    def test_meta_removed(self):
+        new, count = remove_undeclared_mbp_meta(self.NCX)
+        self.assertEqual(count, 2)
+        self.assertEqual(new, self.NCX.replace(
+            '            <mbp:meta name="author">press.pl</mbp:meta>\n',
+            '').replace('            <mbp:meta name="description"/>\n',
+                        ''))
+        self.assertEqual(len(etree.fromstring(new.encode('utf-8')).xpath(
+            '//n:content', namespaces={
+                'n': 'http://www.daisy.org/z3986/2005/ncx/'})), 2)
+
+    def test_no_change(self):
+        declared = self.NCX.replace(
+            '<ncx ', '<ncx xmlns:mbp="https://kindlegen.s3.amazonaws.com/'
+            'AmazonKindlePublishingGuidelines.pdf" ')
+        clean = re.sub(r'.*<mbp:meta.*\n', '', self.NCX)
+        # declared prefix, no mbp:meta, other mbp elements only
+        for text in (declared, clean, clean.replace(
+                '<content src="a.html"/>',
+                '<content src="a.html"/><mbp:other/>')):
+            self.assertEqual(remove_undeclared_mbp_meta(text), (None, 0))
+
+    def test_ncx_of_book_fixed(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'toc.ncx'), 'w', encoding='utf-8',
+                      newline='') as f:
+                f.write(self.NCX.replace('\n', '\r\n'))
+            opf = etree.fromstring(
+                '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+                '<item id="ncx" href="toc.ncx" '
+                'media-type="application/x-dtbncx+xml"/>'
+                '</manifest></package>')
+            with redirect_stdout(io.StringIO()) as out:
+                fix_undeclared_prefixes(opf, d)
+            self.assertEqual(out.getvalue(), '* Removing 2 <mbp:meta> '
+                             'elements with the undeclared "mbp" namespace '
+                             'prefix from "toc.ncx"...\n')
+            with open(os.path.join(d, 'toc.ncx'), encoding='utf-8',
+                      newline='') as f:
+                text = f.read()
+            self.assertEqual(text, re.sub(
+                r'.*<mbp:meta.*\n', '', self.NCX).replace('\n', '\r\n'))
 
 
 class RemoveUrlLineBreaksTest(unittest.TestCase):

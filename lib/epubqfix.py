@@ -4956,12 +4956,31 @@ def declare_epub_prefix(text):
     return None if new == text else new
 
 
+MBP_META_RE = re.compile(
+    r'[ \t]*<mbp:meta\b[^>]*?(?:/>|>.*?</mbp:meta\s*>)[ \t]*(?:\r?\n)?',
+    re.S)
+
+
+def remove_undeclared_mbp_meta(text):
+    """Return the NCX text without the <mbp:meta> elements and the number
+    of them, or (None, 0) when the file needs no change. Instapaper writes
+    <mbp:meta name="author"> notes (old Kindle markup) into the navPoints
+    without xmlns:mbp: the NCX is not well formed and the book could not
+    be fixed. Declaring the prefix would not help: NCX does not allow
+    mbp:meta (EpubCheck) and readers do not show it."""
+    if 'xmlns:mbp' in text or not undeclared_prefix_error(text, 'mbp'):
+        return None, 0
+    new, count = MBP_META_RE.subn('', text)
+    return (new, count) if count else (None, 0)
+
+
 def fix_undeclared_prefixes(opftree, rootepubdir):
     """Make the files that are not well formed only because of an
     undeclared namespace prefix readable, before anything parses them."""
     for item in opftree.xpath('//opf:item[@href]', namespaces=OPFNS):
-        if item.get('media-type') not in ('application/xhtml+xml',
-                                          'text/html'):
+        media_type = item.get('media-type')
+        if media_type not in ('application/xhtml+xml', 'text/html',
+                              'application/x-dtbncx+xml'):
             continue
         path = os.path.join(rootepubdir, unquote(item.get('href')))
         try:
@@ -4969,13 +4988,24 @@ def fix_undeclared_prefixes(opftree, rootepubdir):
                 text = f.read()
         except (IOError, UnicodeDecodeError):
             continue
-        if 'epub:' not in text:
-            continue
-        new = declare_epub_prefix(text)
-        if new is None:
-            continue
-        print('* Declaring the undeclared "epub" namespace prefix in '
-              '"%s"...' % os.path.basename(path))
+        if media_type == 'application/x-dtbncx+xml':
+            if '<mbp:meta' not in text:
+                continue
+            new, count = remove_undeclared_mbp_meta(text)
+            if new is None:
+                continue
+            print('* Removing %d <mbp:meta> %s with the undeclared "mbp" '
+                  'namespace prefix from "%s"...' % (
+                      count, 'element' if count == 1 else 'elements',
+                      os.path.basename(path)))
+        else:
+            if 'epub:' not in text:
+                continue
+            new = declare_epub_prefix(text)
+            if new is None:
+                continue
+            print('* Declaring the undeclared "epub" namespace prefix in '
+                  '"%s"...' % os.path.basename(path))
         with open(path, 'w', encoding='utf-8', newline='') as f:
             f.write(new)
 
