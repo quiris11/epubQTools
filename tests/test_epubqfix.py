@@ -57,7 +57,8 @@ from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           remove_trailing_hidden_div, strip_nav_aria_labels,
                           quote_urls, unquote_urls,
                           fix_mismatched_covers, qfix,
-                          remove_spaces_from_names, OPFNS)
+                          remove_spaces_from_names, OPFNS,
+                          declare_epub_prefix, fix_undeclared_prefixes)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -958,6 +959,78 @@ class AddMissingTitlesTest(unittest.TestCase):
             self.assertFalse(add_missing_titles(tree, 'Okruchy dnia'))
             self.assertIn('<head>%s</head>' % title, etree.tostring(
                 tree, encoding='unicode'))
+
+
+class DeclareEpubPrefixTest(unittest.TestCase):
+    # Instapaper: <nav epub:type="toc"> without xmlns:epub
+    NAV = ('<?xml version="1.0" encoding="UTF-8" ?>\n'
+           '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-US">'
+           '<head><title>Articles</title></head><body>'
+           '<p>A &bull; B&nbsp;C</p>'
+           '<nav epub:type="toc" id="toc"><ol><li><a href="a.html">A</a>'
+           '</li></ol></nav></body></html>\n')
+
+    def test_prefix_declared(self):
+        new = declare_epub_prefix(self.NAV)
+        self.assertEqual(new, self.NAV.replace(
+            '<html ', '<html xmlns:epub="http://www.idpf.org/2007/ops" '))
+        tree = etree.fromstring(new.replace('&bull;', '').replace(
+            '&nbsp;', ' ').encode('utf-8'))
+        self.assertEqual(tree.xpath(
+            '//x:nav/@epub:type', namespaces={
+                'x': 'http://www.w3.org/1999/xhtml',
+                'epub': 'http://www.idpf.org/2007/ops'}), ['toc'])
+
+    def test_html_without_attributes(self):
+        nav = self.NAV.replace(
+            '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-US">',
+            '<html>')
+        self.assertIn('<html xmlns:epub="http://www.idpf.org/2007/ops">',
+                      declare_epub_prefix(nav))
+
+    def test_no_change(self):
+        declared = self.NAV.replace(
+            '<html ', '<html xmlns:epub="http://www.idpf.org/2007/ops" ')
+        # declared prefix, the word only in the text, other errors
+        for text in (declared,
+                     self.NAV.replace(' epub:type="toc"', '').replace(
+                         '<p>A', '<p>epub:type="toc" A'),
+                     self.NAV.replace(' epub:type="toc"', '').replace(
+                         '</p>', '<p>epub:type="toc"')):
+            self.assertIsNone(declare_epub_prefix(text))
+
+    def test_files_of_book_fixed(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = {'toc 1.html': self.NAV,
+                     'a.html': self.NAV.replace(' epub:type="toc"', ''),
+                     'style.css': '.epub:type { }'}
+            for name, text in files.items():
+                with open(os.path.join(d, name), 'w', encoding='utf-8',
+                          newline='') as f:
+                    f.write(text.replace('\n', '\r\n'))
+            opf = etree.fromstring(
+                '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+                '<item id="t" href="toc%20%31.html" '
+                'media-type="application/xhtml+xml"/>'
+                '<item id="a" href="a.html" '
+                'media-type="application/xhtml+xml"/>'
+                '<item id="c" href="style.css" media-type="text/css"/>'
+                '</manifest></package>')
+            with redirect_stdout(io.StringIO()) as out:
+                fix_undeclared_prefixes(opf, d)
+            self.assertEqual(out.getvalue(), '* Declaring the undeclared '
+                             '"epub" namespace prefix in "toc 1.html"...\n')
+            texts = {}
+            for name in files:
+                with open(os.path.join(d, name), encoding='utf-8',
+                          newline='') as f:
+                    texts[name] = f.read()
+            self.assertIn('<html xmlns:epub="http://www.idpf.org/2007/ops" ',
+                          texts['toc 1.html'])
+            self.assertIn('</html>\r\n', texts['toc 1.html'])
+            for name in ('a.html', 'style.css'):
+                self.assertEqual(texts[name],
+                                 files[name].replace('\n', '\r\n'))
 
 
 class RemoveUrlLineBreaksTest(unittest.TestCase):

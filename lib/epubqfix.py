@@ -4929,6 +4929,57 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                 standalone=False, encoding='utf-8', doctype=set_dtd(opftree)))
 
 
+def undeclared_prefix_error(text, prefix):
+    """True when the XML text cannot be parsed only because the namespace
+    prefix is used without its declaration."""
+    for key in entities.keys():
+        text = text.replace(key, entities[key])
+    try:
+        etree.fromstring(text.encode('utf-8'),
+                         parser=etree.XMLParser(recover=False))
+    except etree.XMLSyntaxError as e:
+        return 'Namespace prefix %s ' % prefix in str(e)
+    return False
+
+
+def declare_epub_prefix(text):
+    """Return the XHTML text with the epub prefix declared on <html>, or
+    None when the file needs no change. Instapaper writes
+    <nav epub:type="toc"> without xmlns:epub: the file is not well formed
+    (EPUB 3.3 D.1.4: all prefixes except the reserved ones MUST be
+    declared; epub is not reserved), so the program skipped it and some
+    readers show no table of contents."""
+    if 'xmlns:epub' in text or not undeclared_prefix_error(text, 'epub'):
+        return None
+    new = re.sub(r'<html(?=[\s/>])',
+                 '<html xmlns:epub="%s"' % EPUBNS['epub'], text, count=1)
+    return None if new == text else new
+
+
+def fix_undeclared_prefixes(opftree, rootepubdir):
+    """Make the files that are not well formed only because of an
+    undeclared namespace prefix readable, before anything parses them."""
+    for item in opftree.xpath('//opf:item[@href]', namespaces=OPFNS):
+        if item.get('media-type') not in ('application/xhtml+xml',
+                                          'text/html'):
+            continue
+        path = os.path.join(rootepubdir, unquote(item.get('href')))
+        try:
+            with open(path, encoding='utf-8', newline='') as f:
+                text = f.read()
+        except (IOError, UnicodeDecodeError):
+            continue
+        if 'epub:' not in text:
+            continue
+        new = declare_epub_prefix(text)
+        if new is None:
+            continue
+        print('* Declaring the undeclared "epub" namespace prefix in '
+              '"%s"...' % os.path.basename(path))
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(new)
+
+
 def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
                  del_colors, del_fonts, html_margin, dont_hyph_headers,
                  skip_pages, pages=None):
@@ -4992,6 +5043,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
         print('! CRITICAL! dc:title (book title) element is NOT '
               'defined in OPF file. Unable to proceed...')
         return True
+    fix_undeclared_prefixes(opftree, opf_dir_abs)
     try:
         etree.XPath('//opf:item[@media-type="application/x-dtbncx+xml"]',
                     namespaces=OPFNS)(opftree)[0].get('href')
