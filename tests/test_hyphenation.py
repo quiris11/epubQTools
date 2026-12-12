@@ -177,6 +177,32 @@ class HyphenateBookLanguageTest(unittest.TestCase):
         self.assertIn('<p>w ko-lo-ro-wa</p>', out)
         self.assertIn('>ko-lo-ro-wa</p>', out)
 
+    def test_hyphenated_word_left(self):
+        # soft hyphens of the publisher or of an earlier qfix: the parts
+        # of the word are not hyphenated again
+        h = hyphenation.hyphenator_from_bytes(DIC % 1)
+        out = self.run_hyph('<p>bana­na banana</p>', 'en', h)
+        self.assertIn('<p>bana­na ba-na-na</p>', out)
+
+    def test_polish_hyphenated_word_left(self):
+        # Tusk: "wy-obra-żam" hyphenated again was "wy-ob-ra-żam"
+        out = self.run_hyph('<p>wy­obra­żam kolorowa</p>', 'pl',
+                            hyphenation.polish_hyphenator())
+        self.assertIn('<p>wy­obra­żam ko-lo-ro-wa</p>', out)
+
+    def test_polish_twice_same(self):
+        hyph = hyphenation.polish_hyphenator()
+        tree = etree.fromstring((XHTML % '<p>Wyobrażam sobie Ukrainie '
+                                 'i Broadwayu.</p>').encode())
+        once = hyphenate_and_fix_conjunctions(tree, HYPHEN_MARK, hyph,
+                                              False, False, 'pl')
+        once = etree.tostring(once, encoding='unicode')
+        twice = hyphenate_and_fix_conjunctions(
+            etree.fromstring(once.encode()), HYPHEN_MARK, hyph, False,
+            False, 'pl')
+        self.assertIn(HYPHEN_MARK, once)
+        self.assertEqual(etree.tostring(twice, encoding='unicode'), once)
+
     def test_skip(self):
         out = self.run_hyph('<p>ba­nana</p>', 'en', None, skip=True)
         self.assertIn('<p>banana</p>', out)

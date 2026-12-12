@@ -36,9 +36,9 @@ from .csscheck import (class_rules, fix_missing_semicolons,
                           font_face_families, is_inert_class,
                           remove_class_rules, remove_page_descriptors,
                           remove_src_descriptors)
-from .hyphenation import (WORD_RE, hyphenator_for, is_no_language,
-                          is_polish, looks_polish, polish_hyphenator,
-                          primary_language)
+from .hyphenation import (POLISH_WORD_RE, WORD_RE, hyphenator_for,
+                          is_no_language, is_polish, looks_polish,
+                          polish_hyphenator, primary_language)
 from .resource_data import read_resource
 from .beautify_book import beautify_book
 from collections import Counter
@@ -1586,7 +1586,7 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
             continue
         newt = ''
         if is_pl:
-            wlist = re.compile(r'\w+|[^\w]', re.UNICODE).findall(t)
+            wlist = POLISH_WORD_RE.findall(t)
         else:
             # with combining marks inside words (e.g. Indic vowel signs)
             wlist = WORD_RE.findall(t)
@@ -1595,7 +1595,10 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                 newt += w.replace(HYPHEN_MARK, '')
         else:
             for w in wlist:
-                newt += hyph.inserted(w, hyphen_mark)
+                # a word with soft hyphens is hyphenated already: hyphenated
+                # again, its parts would get more (wrong) hyphens
+                newt += (w if HYPHEN_MARK in w
+                         else hyph.inserted(w, hyphen_mark))
         fix_hanging_single_conjunctions_and_place_back(t, newt)
     return source_file
 

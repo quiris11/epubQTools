@@ -60,12 +60,15 @@ POLISH_LETTERS_SHARE = 0.02
 POLISH_MIN_LETTERS = 500
 
 # combining marks (e.g. Indic vowel signs) are parts of words although
-# "\w" does not match them
+# "\w" does not match them; so are soft hyphens: a word already hyphenated
+# (by the publisher or by an earlier qfix) is one word, left as it is
 _MARKS = ''.join(
     chr(c) for c in range(0x300, 0x10000)
-    if unicodedata.category(chr(c)) in ('Mn', 'Mc', 'Me'))
+    if unicodedata.category(chr(c)) in ('Mn', 'Mc', 'Me')) + '\u00ad'
 WORD_RE = re.compile(r'[\w%s]+|[^\w%s]' % (re.escape(_MARKS),
                                            re.escape(_MARKS)))
+# words of Polish books: soft hyphens inside, no combining marks
+POLISH_WORD_RE = re.compile('[\\w\u00ad]+|[^\\w\u00ad]')
 
 
 def language_parts(code):
