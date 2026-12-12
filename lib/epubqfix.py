@@ -5679,8 +5679,10 @@ def add_page_list(opftree, rootepubdir, target=None):
                                   rootepubdir))
         return rel + '#' + frag if frag else rel
 
-    # NCX: navPoint and pageTarget share one playOrder sequence
-    contents = ncxtree.xpath('//ncx:navPoint/ncx:content[@src]',
+    # NCX: navPoint and pageTarget share one playOrder sequence; a
+    # navPoint with several <content> (Instapaper) goes where the first
+    # one points, like in the readers
+    contents = ncxtree.xpath('//ncx:navPoint/ncx:content[1][@src]',
                              namespaces=NCXNS)
     nav_keys = [(resolve_href(ncx_href, c.get('src'), rootepubdir),
                  c.get('src').partition('#')[2]) for c in contents]

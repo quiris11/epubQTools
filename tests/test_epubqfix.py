@@ -2614,6 +2614,28 @@ class AddPageListTest(unittest.TestCase):
         self.assertEqual(orders, {'n1': '1', 'pageTarget-1': '1',
                                   'pageTarget-2': '2', 'n2': '3'})
 
+    def test_navpoint_with_several_contents(self):
+        # Instapaper: the section navPoint has one more <content> after
+        # each article; its playOrder follows the first one only
+        self.NCX = AddPageListTest.NCX.replace(
+            '<content src="Text/rozdzia%C5%82.xhtml"/></navPoint>'
+            '<navPoint id="n2" playOrder="2"><navLabel><text>2</text>'
+            '</navLabel><content src="Text/rozdzia%C5%82.xhtml#s2"/>'
+            '</navPoint>',
+            '<content src="Text/rozdzia%C5%82.xhtml"/>'
+            '<navPoint id="n2" playOrder="2"><navLabel><text>2</text>'
+            '</navLabel><content src="Text/rozdzia%C5%82.xhtml#s2"/>'
+            '</navPoint><content src="Text/rozdzia%C5%82.xhtml#s2"/>'
+            '</navPoint>')
+        self.assertIn('#s2"/></navPoint>', self.NCX)
+        ncx = self.run_add('<p>Start</p>' + '<p>Line</p>' * 40 +
+                           '<h1 id="s2">Two</h1>' + '<p>Line</p>' * 10)
+        ncxtree = etree.fromstring(ncx.encode('utf-8'))
+        orders = {e.get('id'): e.get('playOrder') for e in
+                  ncxtree.iter('{*}navPoint', '{*}pageTarget')}
+        self.assertEqual(orders, {'n1': '1', 'pageTarget-1': '1',
+                                  'pageTarget-2': '2', 'n2': '3'})
+
     def test_nav_page_list_hidden_with_css(self):
         with tempfile.TemporaryDirectory() as d:
             os.mkdir(os.path.join(d, 'Text'))
