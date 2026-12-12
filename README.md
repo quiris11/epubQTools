@@ -106,17 +106,25 @@ To remove it: **Preferences → Plugins**, select "epubQTools", **Remove plugin*
 ### Using
 Select books and click **epubQTools**. The arrow next to the button opens a menu:
 * **Fix the selected books** - the same as the button. The fixed book becomes the
-  EPUB format, the original is kept in the **Data files** of the book (file
-  "epubQTools original.epub"). Fixing a book again always starts from the
-  original. Converting the book in calibre (e.g. to MOBI) starts from the fixed
-  EPUB.
-* **Restore the original** - brings the original EPUB back. In calibre older
-  than 8 the copy of the original stays in the data files. The KFX format made
-  by the plugin stays unchanged.
+  EPUB format, the original (the oldest version of the EPUB that calibre has)
+  is kept in the **Data files** of the book (file "epubQTools original.epub").
+  Fixing a book again starts from the version from before the fix, not from the
+  fixed EPUB. If the book was changed in calibre after the fix (e.g. converted
+  or edited), fixing it again starts from the changed EPUB, so the changes are
+  kept; that version is kept in the data files too (file "epubQTools before
+  fix.epub"). Converting the book in calibre (e.g. to MOBI) starts from the
+  fixed EPUB.
+* **Undo the epubQTools fix** - brings back the EPUB from before the last fix:
+  the one changed in calibre, or else the original.
+* **Restore the original** - brings the original EPUB back, without the changes
+  made in calibre. In calibre older than 8 the copies stay in the data files.
 * **Pass to Send to Kindle…** - opens the Send to Kindle page of Amazon with
   the fixed books ready to send (see
   [Passing to Send to Kindle](#passing-to-send-to-kindle)).
 * **Settings…** - what to change in the books (below).
+
+Undoing the fix and restoring the original leave the KFX format made by the
+plugin unchanged.
 
 You can keep using calibre while the books are being fixed. At the end a window
 shows the result; **Show details** shows all messages. Books with DRM cannot be

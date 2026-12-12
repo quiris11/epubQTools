@@ -109,17 +109,25 @@ Usunięcie: **Ustawienia → Wtyczki**, zaznacz „epubQTools”, **Usuń wtyczk
 ### Używanie
 Zaznacz książki i kliknij **epubQTools**. Strzałka obok przycisku otwiera menu:
 * **Popraw zaznaczone książki** – to samo co przycisk. Poprawiona książka staje
-  się formatem EPUB, a oryginał zostaje w **plikach danych** książki (plik
-  „epubQTools original.epub”). Ponowne poprawianie zawsze zaczyna się od
-  oryginału. Konwersja książki w calibre (np. do MOBI) zaczyna się od
-  poprawionego EPUB.
-* **Przywróć oryginał** – przywraca oryginalny EPUB. W calibre starszym niż 8
-  kopia oryginału zostaje w plikach danych. Format KFX zrobiony przez wtyczkę
-  zostaje bez zmian.
+  się formatem EPUB, a oryginał (najstarsza wersja EPUB, jaką ma calibre)
+  zostaje w **plikach danych** książki (plik „epubQTools original.epub”).
+  Ponowne poprawianie zaczyna się od wersji sprzed poprawki, nie od
+  poprawionego EPUB. Jeśli po poprawce książkę zmieniono w calibre (np.
+  przekonwertowano albo edytowano), ponowne poprawianie zaczyna się od
+  zmienionego EPUB, więc zmiany zostają; ta wersja też trafia do plików danych
+  (plik „epubQTools before fix.epub”). Konwersja książki w calibre (np. do
+  MOBI) zaczyna się od poprawionego EPUB.
+* **Cofnij poprawkę epubQTools** – przywraca EPUB sprzed ostatniej poprawki:
+  zmieniony w calibre, a jeśli takiego nie ma – oryginał.
+* **Przywróć oryginał** – przywraca oryginalny EPUB, bez zmian zrobionych
+  w calibre. W calibre starszym niż 8 kopie zostają w plikach danych.
 * **Przekaż do Send to Kindle…** – otwiera stronę Send to Kindle Amazona
   z poprawionymi książkami gotowymi do wysłania (zob.
   [Przekazywanie do Send to Kindle](#przekazywanie-do-send-to-kindle)).
 * **Ustawienia…** – co zmieniać w książkach (niżej).
+
+Cofnięcie poprawki i przywrócenie oryginału nie zmieniają formatu KFX zrobionego
+przez wtyczkę.
 
 W czasie poprawiania można dalej korzystać z calibre. Na koniec okienko pokazuje
 wynik; **Pokaż szczegóły** pokazuje wszystkie komunikaty. Książek z DRM nie da się
