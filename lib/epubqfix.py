@@ -1595,10 +1595,18 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                 newt += w.replace(HYPHEN_MARK, '')
         else:
             for w in wlist:
-                # a word with soft hyphens is hyphenated already: hyphenated
-                # again, its parts would get more (wrong) hyphens
-                newt += (w if HYPHEN_MARK in w
-                         else hyph.inserted(w, hyphen_mark))
+                # a word with soft hyphens (of the publisher or of an
+                # earlier qfix) is hyphenated anew as a whole: its parts
+                # hyphenated one by one would get wrong hyphens
+                newt += hyph.inserted(w.replace(HYPHEN_MARK, ''),
+                                      hyphen_mark)
+            # a soft hyphen next to a tag is kept: there the word goes on in
+            # the next element ("kar\u00ad</em><em>miło"), and its parts are
+            # hyphenated one by one
+            if t.startswith(HYPHEN_MARK):
+                newt = hyphen_mark + newt
+            if t.endswith(HYPHEN_MARK) and len(t) > 1:
+                newt += hyphen_mark
         fix_hanging_single_conjunctions_and_place_back(t, newt)
     return source_file
 

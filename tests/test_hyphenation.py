@@ -177,23 +177,35 @@ class HyphenateBookLanguageTest(unittest.TestCase):
         self.assertIn('<p>w ko-lo-ro-wa</p>', out)
         self.assertIn('>ko-lo-ro-wa</p>', out)
 
-    def test_hyphenated_word_left(self):
-        # soft hyphens of the publisher or of an earlier qfix: the parts
-        # of the word are not hyphenated again
+    def test_hyphenated_word_hyphenated_anew(self):
+        # soft hyphens of the publisher or of an earlier qfix: the word is
+        # hyphenated anew as a whole, not part by part
         h = hyphenation.hyphenator_from_bytes(DIC % 1)
-        out = self.run_hyph('<p>bana­na banana</p>', 'en', h)
-        self.assertIn('<p>bana­na ba-na-na</p>', out)
+        out = self.run_hyph('<p>bana\u00adna banana</p>', 'en', h)
+        self.assertIn('<p>ba-na-na ba-na-na</p>', out)
 
-    def test_polish_hyphenated_word_left(self):
-        # Tusk: "wy-obra-żam" hyphenated again was "wy-ob-ra-żam"
-        out = self.run_hyph('<p>wy­obra­żam kolorowa</p>', 'pl',
+    def test_polish_hyphenated_word_hyphenated_anew(self):
+        # parts hyphenated one by one were wrong: "wy-ob-ra-żam" (Tusk),
+        # "Jed-na-kże" (1.3)
+        out = self.run_hyph('<p>wy\u00adobra\u00adżam Jed\u00adnakże '
+                            'kolorowa</p>', 'pl',
                             hyphenation.polish_hyphenator())
-        self.assertIn('<p>wy­obra­żam ko-lo-ro-wa</p>', out)
+        self.assertIn('<p>wy-obra-żam Jed-nak-że ko-lo-ro-wa</p>', out)
+
+    def test_hyphen_next_to_tag_kept(self):
+        # a word split by tags: the soft hyphen where it is split stays,
+        # soft hyphens which are not inside a word go
+        out = self.run_hyph('<p>tak nas <em>kar\u00ad</em><em>\u00admiło'
+                            '</em> raz\u00ad, <span>\u00ad</span></p>', 'pl',
+                            hyphenation.polish_hyphenator())
+        self.assertIn('<p>tak nas <em>kar-</em><em>-mi-ło</em> raz, '
+                      '<span>-</span></p>', out)
 
     def test_polish_twice_same(self):
         hyph = hyphenation.polish_hyphenator()
         tree = etree.fromstring((XHTML % '<p>Wyobrażam sobie Ukrainie '
-                                 'i Broadwayu.</p>').encode())
+                                 'i Broadwayu. <em>kar\u00ad</em>'
+                                 '<em>miło</em></p>').encode())
         once = hyphenate_and_fix_conjunctions(tree, HYPHEN_MARK, hyph,
                                               False, False, 'pl')
         once = etree.tostring(once, encoding='unicode')
