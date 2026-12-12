@@ -89,6 +89,12 @@ Send to Kindle i podzieliłby polskie wyrazy według zasad angielskich (np.
 „współod-powiedzialnych”). Z polskim językiem w tekście Kindle bez polskiego
 słownika nie dzieli wyrazów wcale.
 
+Jeśli wydawca już wstawił miękkie łączniki (całe wyrazy albo tylko pojedyncze
+miejsca), epubQTools usuwa je z wyrazu i dzieli cały wyraz od nowa swoim
+słownikiem. Tak samo przy ponownym poprawianiu, więc wynik jest ten sam.
+Zostaje tylko miękki łącznik w miejscu, w którym wyraz rozcina znacznik (np.
+początek kursywy), bo tam epubQTools nie widzi całego wyrazu.
+
 ## Wtyczka do calibre
 
 ### Instalacja
@@ -332,7 +338,7 @@ strony Amazona i sprawdzania nowych wersji.
 1. Zainstaluj Pythona 3 (https://www.python.org).
 2. Pobierz „Source code (zip)” z
    [najnowszego wydania](https://github.com/quiris11/epubQTools/releases/latest)
-   i rozpakuj go, np. do katalogu `epubQTools-1.3`.
+   i rozpakuj go, np. do katalogu `epubQTools-1.4`.
 3. Zainstaluj potrzebne biblioteki (w Windows zamiast `python3` wpisuj `py`, tu
    i niżej):
    ```
@@ -342,10 +348,10 @@ strony Amazona i sprawdzania nowych wersji.
 ### Używanie
 Na końcu polecenia podajesz katalog z książkami (razem z podkatalogami):
 ```
-python3 epubQTools-1.3 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
-python3 epubQTools-1.3 -i -e ~/Książki   # wybierz z listy, które książki poprawić
-python3 epubQTools-1.3 -e -j ~/Książki   # popraw wszystkie książki, kilka naraz (szybciej)
-python3 epubQTools-1.3 -q ~/Książki      # sprawdź książki i wypisz ich problemy
+python3 epubQTools-1.4 -e ~/Książki      # popraw wszystkie książki; poprawione trafią do ~/Książki/MOH
+python3 epubQTools-1.4 -i -e ~/Książki   # wybierz z listy, które książki poprawić
+python3 epubQTools-1.4 -e -j ~/Książki   # popraw wszystkie książki, kilka naraz (szybciej)
+python3 epubQTools-1.4 -q ~/Książki      # sprawdź książki i wypisz ich problemy
 ```
 Książki już poprawione są pomijane (`-f` poprawia je ponownie).
 

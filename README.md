@@ -87,6 +87,12 @@ a Kindle would take the English put in by Send to Kindle and break Polish words
 by the English rules (e.g. "współod-powiedzialnych"). With Polish in the text, a
 Kindle without a Polish dictionary does not hyphenate the words at all.
 
+If the publisher has already put soft hyphens in (whole words or only single
+places), epubQTools removes them from the word and hyphenates the whole word
+anew with its dictionary. The same happens when a book is fixed again, so the
+result is the same. Only a soft hyphen where a tag cuts the word (e.g. the start
+of italics) stays, because there epubQTools does not see the whole word.
+
 ## calibre plugin
 
 ### Installing
@@ -331,7 +337,7 @@ except the Amazon site and checking for new versions.
 1. Install Python 3 (https://www.python.org).
 2. Download "Source code (zip)" from the
    [latest release](https://github.com/quiris11/epubQTools/releases/latest)
-   and unpack it, e.g. to the folder `epubQTools-1.3`.
+   and unpack it, e.g. to the folder `epubQTools-1.4`.
 3. Install the libraries it needs (on Windows type `py` instead of `python3`,
    here and below):
    ```
@@ -342,10 +348,10 @@ except the Amazon site and checking for new versions.
 The last part of the command is the folder with the books (subfolders are
 included):
 ```
-python3 epubQTools-1.3 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
-python3 epubQTools-1.3 -i -e ~/Books   # choose from a list which books to fix
-python3 epubQTools-1.3 -e -j ~/Books   # fix all books, several at once (faster)
-python3 epubQTools-1.3 -q ~/Books      # check the books and list their problems
+python3 epubQTools-1.4 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
+python3 epubQTools-1.4 -i -e ~/Books   # choose from a list which books to fix
+python3 epubQTools-1.4 -e -j ~/Books   # fix all books, several at once (faster)
+python3 epubQTools-1.4 -q ~/Books      # check the books and list their problems
 ```
 Books already fixed are skipped (`-f` fixes them again).
 
