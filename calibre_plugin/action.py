@@ -5,8 +5,8 @@
 #
 
 """Toolbar button of the plugin: fix the selected books (default action)
-and make their KFX (setting), restore the originals, pass the fixed books
-to Send to Kindle, settings, a new version on GitHub."""
+and make their KFX (setting), undo the fix, restore the originals, pass
+the fixed books to Send to Kindle, settings, a new version on GitHub."""
 
 import shutil
 import threading
@@ -23,8 +23,9 @@ from calibre.ptempfile import PersistentTemporaryDirectory
 from . import update
 from .config import (check_updates, current_settings, kindle_site,
                      save_update_state, update_state)
-from .library import (copy_books, copy_fixed_books, has_original,
-                      restore_original, store_fixed, store_kfx)
+from .library import (UNDONE_TO_BEFORE_FIX, copy_books, copy_fixed_books,
+                      has_before_fix, has_original, restore_original,
+                      store_fixed, store_kfx, undo_fix)
 from .options import send_to_kindle_url
 from .translations import tr
 
@@ -54,6 +55,9 @@ class EpubQToolsAction(InterfaceAction):
         self.create_menu_action(
             self.menu, 'epubqtools-fix', tr('Fix the selected books'),
             icon='beautify.png', triggered=self.fix_selected)
+        self.create_menu_action(
+            self.menu, 'epubqtools-undo', tr('Undo the epubQTools fix'),
+            icon='edit-undo.png', triggered=self.undo_selected)
         self.create_menu_action(
             self.menu, 'epubqtools-restore', tr('Restore the original'),
             icon='edit-undo.png', triggered=self.restore_selected)
@@ -170,7 +174,7 @@ class EpubQToolsAction(InterfaceAction):
                        'books will be fixed without KFX.'), show=True)
                 settings = dict(settings, make_kfx=False)
         work_dir = PersistentTemporaryDirectory('_epubqtools')
-        books, skipped = copy_books(
+        books, skipped, plans = copy_books(
             db, book_ids, work_dir,
             with_pages=settings['page_list'] and settings['description_pages'])
         if not books:
@@ -188,7 +192,8 @@ class EpubQToolsAction(InterfaceAction):
                          if settings['make_kfx'] else
                          tr('epubQTools: fixing books (%d)')) % len(books))
         job.epubqtools = {'library_id': self.gui.current_db.library_id,
-                          'work_dir': work_dir, 'skipped': skipped}
+                          'work_dir': work_dir, 'skipped': skipped,
+                          'plans': plans}
         self.gui.status_bar.show_message(
             tr('epubQTools: fixing books (%d)…') % len(books), 3000)
 
@@ -203,17 +208,17 @@ class EpubQToolsAction(InterfaceAction):
                     self.gui, TITLE,
                     tr('Another library was opened while working – the '
                        'fixed books were not saved.'), show=True)
-            self.store_results(job.result, info['skipped'])
+            self.store_results(job.result, info['skipped'], info['plans'])
         finally:
             shutil.rmtree(info['work_dir'], ignore_errors=True)
 
-    def store_results(self, results, skipped):
+    def store_results(self, results, skipped, plans):
         db = self.gui.current_db.new_api
         saved, failed, gone = [], [], []
         for r in results:
             if not r['fixed']:
                 failed.append(r)
-            elif store_fixed(db, r['id'], r['fixed']):
+            elif store_fixed(db, r['id'], r['fixed'], plans[r['id']]):
                 saved.append(r)
             else:
                 gone.append(r)
@@ -286,32 +291,73 @@ class EpubQToolsAction(InterfaceAction):
                 failed.append(r)
         return made, failed, no_previewer
 
-    def restore_selected(self):
-        book_ids = self.selected_ids()
-        db = self.gui.current_db.new_api
-        with_original = [i for i in book_ids if has_original(db, i)]
+    def books_with_original(self, db):
+        """The selected books with an original saved by epubQTools; an
+        information if there are none."""
+        with_original = [i for i in self.selected_ids()
+                         if has_original(db, i)]
         if not with_original:
-            return info_dialog(
-                self.gui, TITLE,
-                tr('The selected books have no original saved by '
-                   'epubQTools.'), show=True)
-        question = tr('Restore the original in the selected books (%d)? The '
-                      'fixed EPUB will be replaced with the original saved '
-                      'by epubQTools.') % len(with_original)
-        if any(db.has_format(i, 'KFX') for i in with_original):
+            info_dialog(self.gui, TITLE,
+                        tr('The selected books have no original saved by '
+                           'epubQTools.'), show=True)
+        return with_original
+
+    def ask(self, db, book_ids, question):
+        if any(db.has_format(i, 'KFX') for i in book_ids):
             question += '\n\n' + tr('The KFX format stays unchanged.')
-        if not question_dialog(self.gui, TITLE, question):
-            return
+        return question_dialog(self.gui, TITLE, question)
+
+    def restore_in_books(self, book_ids, restore):
+        """restore(db, book_id, work_dir) for every book; the results of
+        the books it restored."""
+        db = self.gui.current_db.new_api
         work_dir = PersistentTemporaryDirectory('_epubqtools')
         try:
-            restored = [i for i in with_original
-                        if restore_original(db, i, work_dir)]
+            done = {}
+            for i in book_ids:
+                result = restore(db, i, work_dir)
+                if result:
+                    done[i] = result
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
-        if restored:
-            self.refresh(restored)
+        if done:
+            self.refresh(list(done))
+        return done
+
+    def undo_selected(self):
+        db = self.gui.current_db.new_api
+        book_ids = self.books_with_original(db)
+        if not book_ids or not self.ask(db, book_ids, tr(
+                'Undo the epubQTools fix in the selected books (%d)? The '
+                'fixed EPUB will be replaced with the EPUB from before the '
+                'fix: the one changed in calibre (e.g. converted) or else '
+                'the original.') % len(book_ids)):
+            return
+        done = self.restore_in_books(book_ids, undo_fix)
+        to_before = sum(1 for r in done.values()
+                        if r == UNDONE_TO_BEFORE_FIX)
         self.gui.status_bar.show_message(
-            tr('epubQTools: original restored (%d)') % len(restored), 3000)
+            tr('epubQTools: fix undone (%d): the EPUB from before the fix '
+               '– %d, the original – %d') % (
+                len(done), to_before, len(done) - to_before), 10000)
+
+    def restore_selected(self):
+        db = self.gui.current_db.new_api
+        book_ids = self.books_with_original(db)
+        if not book_ids:
+            return
+        question = tr('Restore the original in the selected books (%d)? The '
+                      'fixed EPUB will be replaced with the original saved '
+                      'by epubQTools.') % len(book_ids)
+        if any(has_before_fix(db, i) for i in book_ids):
+            question += '\n\n' + tr('The changes made in calibre before the '
+                                     'fix (e.g. a conversion) will be lost '
+                                     'too.')
+        if not self.ask(db, book_ids, question):
+            return
+        done = self.restore_in_books(book_ids, restore_original)
+        self.gui.status_bar.show_message(
+            tr('epubQTools: original restored (%d)') % len(done), 3000)
 
     def send_to_kindle(self):
         """Open the Send to Kindle page with the EPUB of the selected books

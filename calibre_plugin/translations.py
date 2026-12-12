@@ -22,6 +22,7 @@ POLISH = {
     'Fix the selected EPUB books (like epubQTools -e)':
     'Popraw zaznaczone książki EPUB (jak epubQTools -e)',
     'Fix the selected books': 'Popraw zaznaczone książki',
+    'Undo the epubQTools fix': 'Cofnij poprawkę epubQTools',
     'Restore the original': 'Przywróć oryginał',
     'Settings…': 'Ustawienia…',
     'Download the new version…': 'Pobierz nową wersję…',
@@ -93,6 +94,21 @@ POLISH = {
     'The KFX format stays unchanged.': 'Format KFX zostaje bez zmian.',
     'epubQTools: original restored (%d)':
     'epubQTools: przywrócono oryginał (%d)',
+    'The changes made in calibre before the fix (e.g. a conversion) will '
+    'be lost too.':
+    'Zmiany zrobione w calibre przed poprawką (np. konwersja) też znikną.',
+
+    # action.py: undoing the fix
+    'Undo the epubQTools fix in the selected books (%d)? The fixed EPUB '
+    'will be replaced with the EPUB from before the fix: the one changed '
+    'in calibre (e.g. converted) or else the original.':
+    'Cofnąć poprawkę epubQTools w zaznaczonych książkach (%d)? Poprawiona '
+    'wersja EPUB zostanie zastąpiona wersją sprzed poprawki: zmienioną w '
+    'calibre (np. przekonwertowaną), a jeśli takiej nie ma – oryginałem.',
+    'epubQTools: fix undone (%d): the EPUB from before the fix – %d, the '
+    'original – %d':
+    'epubQTools: cofnięto poprawkę (%d): wersja sprzed poprawki – %d, '
+    'oryginał – %d',
 
     # action.py, sendtokindle.py: passing to Send to Kindle
     'Pass to Send to Kindle…': 'Przekaż do Send to Kindle…',

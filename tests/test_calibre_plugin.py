@@ -7,6 +7,7 @@
 work with the library (on a fake library) and the built zip."""
 import ast
 import collections
+import hashlib
 import importlib.util
 import inspect
 import io
@@ -45,6 +46,8 @@ update = load('update')
 kfx = load('kfx')
 worker = load('worker')
 ORIG = library.ORIGINAL_FILE
+BEFORE = library.BEFORE_FIX_FILE
+PRINT = library.FINGERPRINT_FILE
 
 
 class FakeDB(object):
@@ -212,30 +215,152 @@ class TestLibrary(unittest.TestCase):
         self.assertEqual(library.file_name('...', 7), 'book 7.epub')
         self.assertEqual(len(library.file_name('a' * 300, 1)), 105)
 
+    def run_fix(self, db, book_ids):
+        """Fix the books like the plugin: the fixed book is "fix(" + the
+        file it was fixed from + ")". The books it was fixed from."""
+        books, skipped, plans = library.copy_books(db, book_ids, self.dir)
+        sources = {}
+        for book_id, path, title, pages in books:
+            with open(path, 'rb') as f:
+                sources[book_id] = f.read()
+            fixed = path + '.fixed'
+            with open(fixed, 'wb') as f:
+                f.write(b'fix(' + sources[book_id] + b')')
+            self.assertTrue(library.store_fixed(db, book_id, fixed,
+                                                plans[book_id]))
+        return sources
+
+    def convert(self, db, book_id, change=b'conv'):
+        """A conversion EPUB to EPUB in calibre: from ORIGINAL_EPUB if the
+        book has it, the EPUB before it becomes ORIGINAL_EPUB."""
+        book = db.books[book_id]
+        source = book.get('ORIGINAL_EPUB', book['EPUB'])
+        book['ORIGINAL_EPUB'] = book['EPUB']
+        book['EPUB'] = change + b'(' + source + b')'
+
     def test_copy_books_prefers_original(self):
-        db = FakeDB({1: {'title': 'A', 'EPUB': b'fixed', ORIG: b'orig',
-                         'ORIGINAL_EPUB': b'polished'},
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'fixed', ORIG: b'orig'},
                      2: {'title': 'B', 'EPUB': b'b'},
                      3: {'title': 'C', 'MOBI': b'c'},
-                     4: {'title': 'D', 'EPUB': b'fixed',
+                     4: {'title': 'D', 'EPUB': b'conv',
                          'ORIGINAL_EPUB': b'orig'}})
-        books, skipped = library.copy_books(db, [1, 2, 3, 4], self.dir)
+        books, skipped, plans = library.copy_books(db, [1, 2, 3, 4],
+                                                   self.dir)
         self.assertEqual([(b[0], b[2]) for b in books],
                          [(1, 'A'), (2, 'B'), (4, 'D')])
         self.assertEqual(skipped, ['C'])
-        for book, data in zip(books, (b'orig', b'b', b'orig')):
+        # D: converted in calibre, the original from ORIGINAL_EPUB
+        for book, data in zip(books, (b'orig', b'b', b'conv')):
             with open(book[1], 'rb') as f:
                 self.assertEqual(f.read(), data)
         self.assertEqual(os.path.dirname(books[1][1]),
                          os.path.join(self.dir, '2'))
+        self.assertEqual(sorted(plans), [1, 2, 4])
+        self.assertEqual(plans[1], {})
+        self.assertEqual(sorted(plans[4]), [BEFORE, ORIG])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, '3')))
+
+    def test_fixed_again_from_the_same_file(self):
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
+        self.assertEqual(self.run_fix(db, [1]), {1: b'orig'})
+        self.assertEqual(self.run_fix(db, [1]), {1: b'orig'})
+        book = db.books[1]
+        self.assertEqual(book['EPUB'], b'fix(orig)')
+        self.assertEqual(book[ORIG], b'orig')
+        self.assertNotIn(BEFORE, book)
+        self.assertEqual(book[PRINT].decode().strip(),
+                         hashlib.sha256(b'fix(orig)').hexdigest())
+
+    def test_converted_before_the_first_fix(self):
+        """Tusk: calibre converted the book (ORIGINAL_EPUB from the
+        publisher), the fix keeps the conversion."""
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
+        self.convert(db, 1)
+        self.assertEqual(self.run_fix(db, [1]), {1: b'conv(orig)'})
+        self.assertEqual(self.run_fix(db, [1]), {1: b'conv(orig)'})
+        book = db.books[1]
+        self.assertEqual((book['EPUB'], book[ORIG], book[BEFORE]),
+                         (b'fix(conv(orig))', b'orig', b'conv(orig)'))
+        self.assertNotIn('ORIGINAL_EPUB', book)
+
+    def test_converted_after_the_fix(self):
+        """fix, convert (calibre converts the fixed EPUB and keeps it as
+        ORIGINAL_EPUB), fix: the converted EPUB is fixed, the original of
+        the publisher stays."""
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
+        self.run_fix(db, [1])
+        self.convert(db, 1)
+        self.assertEqual(self.run_fix(db, [1]), {1: b'conv(fix(orig))'})
+        book = db.books[1]
+        self.assertEqual((book['EPUB'], book[ORIG], book[BEFORE]),
+                         (b'fix(conv(fix(orig)))', b'orig',
+                          b'conv(fix(orig))'))
+        self.assertNotIn('ORIGINAL_EPUB', book)
+
+    def test_changed_without_original_epub(self):
+        """The editor or "Embed metadata" change the EPUB without
+        ORIGINAL_EPUB: the fingerprint shows it."""
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
+        self.run_fix(db, [1])
+        db.books[1]['EPUB'] = b'edited'
+        self.assertEqual(self.run_fix(db, [1]), {1: b'edited'})
+        self.assertEqual(db.books[1][BEFORE], b'edited')
+
+    def test_fixed_by_older_plugin(self):
+        """No fingerprint: fixed from the original as before, unless
+        converted since (ORIGINAL_EPUB)."""
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'fix(orig)', ORIG: b'orig'},
+                     2: {'title': 'B', 'EPUB': b'conv(fix(orig))',
+                         ORIG: b'orig', 'ORIGINAL_EPUB': b'fix(orig)'}})
+        self.assertEqual(self.run_fix(db, [1, 2]),
+                         {1: b'orig', 2: b'conv(fix(orig))'})
+        self.assertNotIn(BEFORE, db.books[1])
+        self.assertEqual(db.books[2][ORIG], b'orig')
+
+    def test_undo_and_restore(self):
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'},
+                     2: {'title': 'B', 'EPUB': b'orig'}})
+        self.convert(db, 1)
+        self.run_fix(db, [1, 2])
+        self.assertTrue(library.has_before_fix(db, 1))
+        self.assertFalse(library.has_before_fix(db, 2))
+        # 1: back to the converted EPUB, the original stays
+        self.assertEqual(library.undo_fix(db, 1, self.dir),
+                         library.UNDONE_TO_BEFORE_FIX)
+        self.assertEqual(db.books[1]['EPUB'], b'conv(orig)')
+        self.assertEqual(db.books[1][ORIG], b'orig')
+        self.assertNotIn(BEFORE, db.books[1])
+        # 2: not converted - the original
+        self.assertEqual(library.undo_fix(db, 2, self.dir),
+                         library.UNDONE_TO_ORIGINAL)
+        self.assertEqual(db.books[2], {'title': 'B', 'EPUB': b'orig'})
+        self.assertIsNone(library.undo_fix(db, 2, self.dir))
+        # fixed again from the converted EPUB
+        self.assertEqual(self.run_fix(db, [1]), {1: b'conv(orig)'})
+        self.assertTrue(library.restore_original(db, 1, self.dir))
+        self.assertEqual(db.books[1], {'title': 'A', 'EPUB': b'orig'})
+
+    def test_undo_old_calibre(self):
+        """calibre < 8 cannot remove data files: the next fix starts from
+        the restored EPUB (the fingerprint does not match)."""
+        db = OldFakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
+        self.convert(db, 1)
+        self.run_fix(db, [1])
+        self.assertEqual(library.undo_fix(db, 1, self.dir),
+                         library.UNDONE_TO_BEFORE_FIX)
+        self.assertEqual(db.books[1]['EPUB'], b'conv(orig)')
+        self.assertEqual(self.run_fix(db, [1]), {1: b'conv(orig)'})
+        self.assertTrue(library.restore_original(db, 1, self.dir))
+        self.assertEqual(db.books[1]['EPUB'], b'orig')
+        self.assertEqual(self.run_fix(db, [1]), {1: b'orig'})
 
     def test_copy_books_with_pages(self):
         lc = '<p>Opis.</p><p id="strony">Książka ma 152 strony.</p>'
         db = FakeDB({1: {'title': 'A', 'EPUB': b'a', 'comments': lc},
                      2: {'title': 'B', 'EPUB': b'b'}})
-        books, _ = library.copy_books(db, [1, 2], self.dir)
+        books = library.copy_books(db, [1, 2], self.dir)[0]
         self.assertEqual([b[3] for b in books], [None, None])
-        books, _ = library.copy_books(db, [1, 2], self.dir, with_pages=True)
+        books = library.copy_books(db, [1, 2], self.dir, with_pages=True)[0]
         self.assertEqual([b[3] for b in books], [152, None])
 
     def test_description_pages(self):
@@ -280,36 +405,25 @@ class TestLibrary(unittest.TestCase):
 
     def test_store_keeps_first_original(self):
         db = FakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
-        self.assertTrue(library.store_fixed(db, 1, self.fixed(b'fix1')))
-        self.assertTrue(library.store_fixed(db, 1, self.fixed(b'fix2')))
-        self.assertEqual(db.books[1], {'title': 'A', 'EPUB': b'fix2',
-                                       ORIG: b'orig'})
-
-    def test_converted_from_fixed(self):
-        """calibre converts from ORIGINAL_EPUB if the book has it, so the
-        book must not have it after fixing."""
-        db = FakeDB({1: {'title': 'A', 'EPUB': b'fix0',
-                         'ORIGINAL_EPUB': b'orig'},
-                     2: {'title': 'B', 'EPUB': b'polished', ORIG: b'orig',
-                         'ORIGINAL_EPUB': b'fix1'}})
-        self.assertTrue(library.store_fixed(db, 1, self.fixed(b'fix')))
-        self.assertTrue(library.store_fixed(db, 2, self.fixed(b'fix')))
-        for book in (db.books[1], db.books[2]):
-            self.assertEqual(book[ORIG], b'orig')
-            self.assertEqual(book['EPUB'], b'fix')
-            self.assertNotIn('ORIGINAL_EPUB', book)
+        self.run_fix(db, [1])
+        self.run_fix(db, [1])
+        self.assertEqual(db.books[1][ORIG], b'orig')
+        self.assertEqual(sorted(db.books[1]), sorted(['title', 'EPUB', ORIG,
+                                                      PRINT]))
 
     def test_store_book_gone(self):
-        db = FakeDB({1: {'title': 'A', 'MOBI': b'm'}})
-        self.assertFalse(library.store_fixed(db, 1, self.fixed(b'x')))
-        self.assertFalse(library.store_fixed(db, 2, self.fixed(b'x')))
-        self.assertEqual(db.books[1], {'title': 'A', 'MOBI': b'm'})
+        db = FakeDB({1: {'title': 'A', 'EPUB': b'a'}})
+        books, skipped, plans = library.copy_books(db, [1], self.dir)
+        del db.books[1]
+        self.assertFalse(library.store_fixed(db, 1, self.fixed(b'x'),
+                                             plans[1]))
 
     def test_store_epub_removed_original_kept(self):
         db = FakeDB({1: {'title': 'A', 'ORIGINAL_EPUB': b'orig'}})
-        self.assertTrue(library.store_fixed(db, 1, self.fixed(b'fix')))
-        self.assertEqual(db.books[1], {'title': 'A', 'EPUB': b'fix',
-                                       ORIG: b'orig'})
+        self.assertEqual(self.run_fix(db, [1]), {1: b'orig'})
+        self.assertEqual(db.books[1]['EPUB'], b'fix(orig)')
+        self.assertEqual(db.books[1][ORIG], b'orig')
+        self.assertNotIn('ORIGINAL_EPUB', db.books[1])
 
     def test_store_kfx(self):
         """The KFX replaces the older one and gets the metadata of the
@@ -336,7 +450,7 @@ class TestLibrary(unittest.TestCase):
                      2: {'title': 'B', 'EPUB': b'b'},
                      3: {'title': 'C', 'EPUB': b'fix',
                          'ORIGINAL_EPUB': b'orig'}})
-        library.store_fixed(db, 1, self.fixed(b'fix'))
+        self.run_fix(db, [1])
         self.assertEqual([library.has_original(db, i) for i in (1, 2, 3, 4)],
                          [True, False, True, False])
         self.assertTrue(library.restore_original(db, 1, self.dir))
@@ -349,10 +463,10 @@ class TestLibrary(unittest.TestCase):
     def test_restore_old_calibre(self):
         """calibre < 8 cannot remove data files: the original stays."""
         db = OldFakeDB({1: {'title': 'A', 'EPUB': b'orig'}})
-        library.store_fixed(db, 1, self.fixed(b'fix'))
+        self.run_fix(db, [1])
         self.assertTrue(library.restore_original(db, 1, self.dir))
-        self.assertEqual(db.books[1], {'title': 'A', 'EPUB': b'orig',
-                                       ORIG: b'orig'})
+        self.assertEqual(db.books[1]['EPUB'], b'orig')
+        self.assertEqual(db.books[1][ORIG], b'orig')
 
 
 def release(tag='v1.1', zip_name='epubQTools-calibre-1.1.zip', **extra):
