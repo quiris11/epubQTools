@@ -3872,11 +3872,18 @@ def remove_empty_toc_entries(opftree, rootepubdir):
     return removed
 
 
-def fix_links_in_tree(xhtree, file_href, hrefs, ids_of):
+# names of TOC files: toc.xhtml, Contents.html, spis_tresci.xhtml...
+TOC_FILE_NAME = re.compile(r'(?:^|[\W_])(?:toc|contents|spis)(?:[\W_\d]|$)',
+                           re.I)
+
+
+def fix_links_in_tree(xhtree, file_href, hrefs, ids_of, toc_href=None):
     """Fix links of the file file_href (path relative to the OPF):
     - add http:// to links starting with "www." (not files of the book),
     - remove a date in parentheses after a URL ("http://... (18.03.2012)"),
     - unwrap links to missing files which are just their texts,
+    - point links to a missing TOC file (e.g. chapter titles linked to
+      a toc.xhtml lost in a conversion) to the HTML TOC toc_href,
     - remove fragments missing in the target files.
     hrefs are the paths of the book files, ids_of(href) returns the ids of
     an XHTML file of the book (None for other files).
@@ -3898,6 +3905,11 @@ def fix_links_in_tree(xhtree, file_href, hrefs, ids_of):
                           ''.join(a.itertext())).strip()
             if href.startswith('www.'):
                 a.set('href', 'http://' + href)
+                fixed += 1
+            elif toc_href and TOC_FILE_NAME.search(posixpath.basename(
+                    posixpath.splitext(target)[0])):
+                a.set('href', posixpath.relpath(
+                    toc_href, posixpath.dirname(file_href) or '.'))
                 fixed += 1
             elif href == text:
                 # keep an anchor with an id, only without the link
@@ -3932,8 +3944,15 @@ def fix_links(opftree, rootepubdir):
         except (IOError, etree.XMLSyntaxError):
             continue
     ids = {href: set(tree.xpath('//@id')) for href, tree in trees.items()}
+    # the HTML TOC of the book (fix_html_toc has found or made it)
+    toc_href = None
+    for r in opftree.xpath('//opf:reference[@type="toc"]', namespaces=OPFNS):
+        path = posixpath.normpath(unquote(r.get('href', '').split('#')[0]))
+        if path in trees:
+            toc_href = path
+            break
     for href, tree in trees.items():
-        fixed = fix_links_in_tree(tree, href, hrefs, ids.get)
+        fixed = fix_links_in_tree(tree, href, hrefs, ids.get, toc_href)
         if not fixed:
             continue
         print('* Fixed %d broken links in "%s"' % (fixed, href))

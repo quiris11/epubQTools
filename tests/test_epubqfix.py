@@ -1213,6 +1213,24 @@ class FixLinksTest(unittest.TestCase):
         self.assertIn('>War Sto\u00adries, <a id="i">Other</a>', html)
         self.assertIn('<a href="Missing">text</a>', html)
 
+    def test_links_to_missing_toc_point_to_html_toc(self):
+        body = ('<h1><a href="toc.xhtml">Prolog</a><a href="toc.xhtml#c2">'
+                'Dwa</a><a href="../Spis_tresci.html">S</a>'
+                '<a href="protocol.xhtml">P</a><a href="b.xhtml">B</a></h1>')
+        tree = etree.fromstring(XHTML % body)
+        n = fix_links_in_tree(tree, 'text/a.xhtml', self.HREFS,
+                              self.IDS.get, 'epubQTools-toc.xhtml')
+        html = etree.tostring(tree, encoding='unicode')
+        self.assertEqual(n, 3)
+        self.assertEqual(html.count('href="../epubQTools-toc.xhtml"'), 3)
+        # other missing files and existing ones stay
+        self.assertIn('<a href="protocol.xhtml">P</a>', html)
+        self.assertIn('<a href="b.xhtml">B</a>', html)
+        # without an HTML TOC nothing changes
+        n, html = self.fix('<a href="toc.xhtml">Prolog</a>')
+        self.assertEqual(n, 0)
+        self.assertIn('<a href="toc.xhtml">Prolog</a>', html)
+
     def test_missing_fragment_removed(self):
         n, html = self.fix('<a href="b.xhtml#y">1</a><a href="b.xhtml#z">2</a>'
                            '<a href="#x">3</a><a href="#q">4</a>')
