@@ -1636,13 +1636,13 @@ def fix_nav_in_cover_file(opftree, tempdir):
         toc_tree = etree.parse(os.path.join(tempdir, toc_href),
                                parser=etree.XMLParser(
                                 recover=True))
-        nav = etree.XPath('//xhtml:nav',
-                          namespaces=XHTMLNS)(cover_tree)[0]
-        remove_node(nav)
-        etree.XPath(
-            '//xhtml:body',
-            namespaces=XHTMLNS
-        )(toc_tree)[0].append(nav)
+        # all navs: the toc and e.g. the landmarks added by qfix
+        toc_body = etree.XPath('//xhtml:body',
+                               namespaces=XHTMLNS)(toc_tree)[0]
+        for nav in etree.XPath('//xhtml:nav',
+                               namespaces=XHTMLNS)(cover_tree):
+            remove_node(nav)
+            toc_body.append(nav)
         with open(os.path.join(tempdir, cover_href),
                   'wb') as f:
             f.write(etree.tostring(
@@ -1679,6 +1679,9 @@ def fix_nav_in_cover_file(opftree, tempdir):
         return opftree
     else:
         toc_href = reftocs[0].get('href')
+    # the nav would be moved to the file it is in (and doubled)
+    if is_cover_file(toc_href, cover_paths(opftree)):
+        return opftree
     items = etree.XPath('//opf:item', namespaces=OPFNS)(opftree)
     for i in items:
         if i.get('href') == cover_href and i.get('properties') == 'nav':
@@ -1762,13 +1765,30 @@ def is_book_page(href, spine):
     return any(posixpath.normpath(unquote(s)) == path for s in spine)
 
 
+def cover_paths(opftree):
+    """The files of the HTML cover from the guide (paths relative to the
+    OPF file)."""
+    hrefs = opftree.xpath('//opf:reference[@type="cover"]/@href',
+                          namespaces=OPFNS)
+    return {posixpath.normpath(unquote(h.split('#')[0])) for h in hrefs}
+
+
+def is_cover_file(href, covers):
+    """Whether an href (relative to the OPF file) is the HTML cover. A
+    cover page may hold the hidden EPUB 3 nav (e.g. Albatros), which is
+    not a TOC the reader can see."""
+    return posixpath.normpath(unquote(href.split('#')[0])) in covers
+
+
 def find_toc_by_links(opftree, tempdir, xhtml_files, xhtml_file_paths):
     """The href of an xhtml file which links to most of the chapters of
     the NCX (a table of contents in any language), or None."""
     files, chapters = ncx_targets(opftree, tempdir)
     spine = spine_hrefs(opftree)
+    covers = cover_paths(opftree)
     for xhtml_file, xhtml_file_path in zip(xhtml_files, xhtml_file_paths):
-        if xhtml_file_path not in spine:
+        if xhtml_file_path not in spine or is_cover_file(xhtml_file_path,
+                                                         covers):
             continue
         this = posixpath.normpath(unquote(xhtml_file_path))
         others = [f for f in files if f != this]
@@ -1821,9 +1841,11 @@ def fix_html_toc(soup, tempdir, xhtml_files, xhtml_file_paths,
         reftocs = []
     if len(reftocs) == 0:
         html_toc = None
+        covers = cover_paths(soup)
         for xhtml_file, xhtml_file_path in zip(xhtml_files,
                                                xhtml_file_paths):
-            if not is_book_page(xhtml_file_path, spine):
+            if (not is_book_page(xhtml_file_path, spine) or
+                    is_cover_file(xhtml_file_path, covers)):
                 continue
             try:
                 xhtmltree = etree.parse(xhtml_file,

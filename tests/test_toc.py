@@ -14,7 +14,8 @@ from lxml import etree
 
 from lib.beautify_book import fix_body_id_links, rename_file
 from lib.epubqfix import (OPFNS, XHTMLNS, find_xhtml_files, fix_html_toc,
-                          fix_toc_landmark, toc_title)
+                          fix_nav_in_cover_file, fix_toc_landmark,
+                          toc_title)
 from tests.test_epubqcheck import XHTML, opf
 
 NCX = '''<?xml version="1.0" encoding="utf-8"?>
@@ -41,7 +42,7 @@ class FixHtmlTocTest(unittest.TestCase):
 
     def book(self, pages, spine, ncx_href='toc.ncx', opf_dir='',
              chapters=('c1.xhtml', 'c2.xhtml', 'c3.xhtml', 'c4.xhtml'),
-             guide_toc=None, book_lang=''):
+             guide_toc=None, book_lang='', guide_cover=None):
         """Write the files (paths relative to the OPF folder) and return
         the OPF tree with the TOC fixed (guide_toc: the href of the TOC
         in the guide of the book before the fix)."""
@@ -53,10 +54,13 @@ class FixHtmlTocTest(unittest.TestCase):
                    'text/css')]
         ids = dict((h, 'i%d' % n) for n, h in enumerate(hrefs))
         tree = etree.fromstring(opf(items, [ids[h] for h in spine]).encode())
+        guide = tree.xpath('//opf:guide', namespaces=OPFNS)[0]
         if guide_toc is not None:
-            guide = etree.SubElement(tree, '{%s}guide' % OPFNS['opf'])
             etree.SubElement(guide, '{%s}reference' % OPFNS['opf'],
                              type='toc', title='Spis treści', href=guide_toc)
+        if guide_cover is not None:
+            etree.SubElement(guide, '{%s}reference' % OPFNS['opf'],
+                             type='cover', title='Cover', href=guide_cover)
         root = os.path.join(self.dir, opf_dir)
         os.makedirs(root, exist_ok=True)
         ncx_dir = os.path.dirname(os.path.normpath(
@@ -136,6 +140,22 @@ class FixHtmlTocTest(unittest.TestCase):
         pages = {'nav.xhtml': '<h1>Spis treści</h1>'}
         tree, root = self.book(pages, ['c1.xhtml', 'c2.xhtml', 'c3.xhtml',
                                        'c4.xhtml'])
+        self.assertEqual(self.toc_ref(tree), ['epubQTools-toc.xhtml'])
+
+    def test_cover_with_hidden_nav_is_not_toc(self):
+        # Albatros: the hidden EPUB 3 nav is in the HTML cover
+        body = ('<img src="c.jpg"/><nav style="display:none">%s</nav>'
+                % self.links('c1.xhtml', 'c2.xhtml', 'c3.xhtml', 'c4.xhtml'))
+        tree, root = self.book({'cover.xhtml': body},
+                               ['cover.xhtml', 'c1.xhtml', 'c2.xhtml',
+                                'c3.xhtml', 'c4.xhtml'],
+                               guide_cover='cover.xhtml')
+        self.assertEqual(self.toc_ref(tree), ['epubQTools-toc.xhtml'])
+
+    def test_cover_with_spis_tresci_is_not_toc(self):
+        tree, root = self.book(
+            {'cover.xhtml': '<nav><h1>Spis treści</h1></nav>'},
+            ['cover.xhtml', 'c1.xhtml'], guide_cover='cover.xhtml#c')
         self.assertEqual(self.toc_ref(tree), ['epubQTools-toc.xhtml'])
 
     def test_notes_page_is_not_toc(self):
@@ -294,6 +314,66 @@ class TocLandmarkTest(unittest.TestCase):
 
     def test_epub2_book_without_nav(self):
         self.assertEqual(self.landmarks('', nav=False), [])
+
+
+class FixNavInCoverFileTest(unittest.TestCase):
+
+    BODY = ('<img src="c.jpg"/><nav epub:type="toc" id="toc"><ol><li>'
+            '<a href="c1.xhtml">C1</a></li></ol></nav>'
+            '<nav epub:type="landmarks"><ol><li>'
+            '<a epub:type="toc" href="toc.xhtml">Spis</a></li></ol></nav>')
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def fix(self, toc_href):
+        items = [('cover', 'cover.xhtml', 'application/xhtml+xml'),
+                 ('c1', 'c1.xhtml', 'application/xhtml+xml'),
+                 ('toc', 'toc.xhtml', 'application/xhtml+xml')]
+        tree = etree.fromstring(
+            opf(items, ['cover', 'c1', 'toc']).replace(
+                'version="2.0"', 'version="3.0"').encode())
+        tree.xpath('//opf:item[@id="cover"]', namespaces=OPFNS)[0].set(
+            'properties', 'nav')
+        guide = tree.xpath('//opf:guide', namespaces=OPFNS)[0]
+        for kind, href in (('cover', 'cover.xhtml'), ('toc', toc_href)):
+            etree.SubElement(guide, '{%s}reference' % OPFNS['opf'],
+                             type=kind, title=kind, href=href)
+        pages = {'cover.xhtml': self.BODY, 'c1.xhtml': '<p>text</p>',
+                 'toc.xhtml': '<h1>Spis</h1>'}
+        for href, body in pages.items():
+            with open(os.path.join(self.dir, href), 'w',
+                      encoding='utf-8') as f:
+                f.write((XHTML % body).replace(
+                    '<html ', '<html xmlns:epub='
+                    '"http://www.idpf.org/2007/ops" '))
+        with redirect_stdout(io.StringIO()):
+            fix_nav_in_cover_file(tree, self.dir)
+        navs = {}
+        for href in ('cover.xhtml', 'toc.xhtml'):
+            navs[href] = [n.get('{http://www.idpf.org/2007/ops}type')
+                          for n in etree.parse(os.path.join(
+                              self.dir, href)).xpath(
+                              '//xhtml:nav', namespaces=XHTMLNS)]
+        nav_items = tree.xpath('//opf:item[@properties="nav"]/@href',
+                               namespaces=OPFNS)
+        return navs, nav_items
+
+    def test_all_navs_moved_to_toc(self):
+        # the landmarks added by qfix to the nav in the cover go along
+        navs, nav_items = self.fix('toc.xhtml')
+        self.assertEqual(navs, {'cover.xhtml': [],
+                                'toc.xhtml': ['toc', 'landmarks']})
+        self.assertEqual(nav_items, ['toc.xhtml'])
+
+    def test_toc_in_cover_file_is_left(self):
+        # moving the nav to the file it is in doubled it
+        navs, nav_items = self.fix('cover.xhtml#toc')
+        self.assertEqual(navs['cover.xhtml'], ['toc', 'landmarks'])
+        self.assertEqual(nav_items, ['cover.xhtml'])
 
 
 class RenameFileNcxTest(unittest.TestCase):
