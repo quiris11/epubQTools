@@ -158,6 +158,17 @@ class FixHtmlTocTest(unittest.TestCase):
             ['cover.xhtml', 'c1.xhtml'], guide_cover='cover.xhtml#c')
         self.assertEqual(self.toc_ref(tree), ['epubQTools-toc.xhtml'])
 
+    def test_cover_as_toc_in_guide_is_replaced(self):
+        # the guide names the HTML cover (with the hidden nav) as the TOC
+        body = ('<img src="c.jpg"/><nav style="display:none">%s</nav>'
+                % self.links('c1.xhtml', 'c2.xhtml', 'c3.xhtml', 'c4.xhtml'))
+        tree, root = self.book({'cover.xhtml': body},
+                               ['cover.xhtml', 'c1.xhtml', 'c2.xhtml',
+                                'c3.xhtml', 'c4.xhtml'],
+                               guide_toc='cover.xhtml#toc',
+                               guide_cover='cover.xhtml')
+        self.assertEqual(self.toc_ref(tree), ['epubQTools-toc.xhtml'])
+
     def test_notes_page_is_not_toc(self):
         # a page of notes links back to the chapters many times
         pages = {'notes.xhtml': self.links(*[

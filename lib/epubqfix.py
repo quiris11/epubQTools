@@ -1839,9 +1839,19 @@ def fix_html_toc(soup, tempdir, xhtml_files, xhtml_file_paths,
         for r in reftocs:
             remove_node(r)
         reftocs = []
+    # the texts of the HTML cover are removed later, so a TOC in it (e.g.
+    # its hidden EPUB 3 nav) would lose its texts: the nav goes to another
+    # TOC page
+    covers = cover_paths(soup)
+    cover_tocs = [r for r in reftocs
+                  if is_cover_file(r.get('href', ''), covers)]
+    if cover_tocs:
+        print('* HTML TOC is the HTML cover. Looking for another...')
+        for r in cover_tocs:
+            remove_node(r)
+        reftocs = [r for r in reftocs if r not in cover_tocs]
     if len(reftocs) == 0:
         html_toc = None
-        covers = cover_paths(soup)
         for xhtml_file, xhtml_file_path in zip(xhtml_files,
                                                xhtml_file_paths):
             if (not is_book_page(xhtml_file_path, spine) or
