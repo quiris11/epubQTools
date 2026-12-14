@@ -256,6 +256,47 @@ class CommandLineTest(unittest.TestCase):
                               '-v', self.dir)
         self.assertIn('Repairing not needed', result.stdout)
 
+    def test_rename_repairs_kindlegensrc(self):
+        # like kindlegensrc.epub unpacked from a MOBI file: no mimetype and
+        # no META-INF/container.xml, the OPF file after the images
+        self.make_epub('kindlegensrc.epub', 'Czarne światło',
+                       'Marta Guzowska')
+        path = os.path.join(self.dir, 'kindlegensrc.epub')
+        with zipfile.ZipFile(path) as z:
+            opf = z.read('content.opf')
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('image/a.jpeg', b'jpeg')
+            z.writestr('content.opf', opf)
+        # without -v: the repair is shown, not only the problem
+        result = self.run_eqt('-i', '0', '-n', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('WARNING! Repaired in the original file: mimetype',
+                      result.stdout)
+        self.assertIn('Repaired in the original file: missing or broken '
+                      'META-INF/container.xml', result.stdout)
+        self.assertNotIn('CRITICAL', result.stdout)
+        self.assertEqual(self.epub_names(),
+                         ['Marta Guzowska - Czarne światło.epub'])
+        with zipfile.ZipFile(os.path.join(
+                self.dir, 'Marta Guzowska - Czarne światło.epub')) as z:
+            first = z.infolist()[0]
+            self.assertEqual(first.filename, 'mimetype')
+            self.assertEqual(first.compress_type, zipfile.ZIP_STORED)
+            self.assertIn(b'full-path="content.opf"',
+                          z.read('META-INF/container.xml'))
+            self.assertEqual(z.read('image/a.jpeg'), b'jpeg')
+            self.assertEqual(z.read('content.opf'), opf)
+
+    def test_rename_leaves_correct_book_unchanged(self):
+        self.make_epub('y.epub', 'Tytuł', 'Autor')
+        with open(os.path.join(self.dir, 'y.epub'), 'rb') as f:
+            before = f.read()
+        result = self.run_eqt('-i', '0', '-n', '-v', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Repaired', result.stdout)
+        with open(os.path.join(self.dir, 'Autor - Tytuł.epub'), 'rb') as f:
+            self.assertEqual(f.read(), before)
+
     def epub_names(self):
         return [f for f in os.listdir(self.dir) if f.endswith('.epub')]
 

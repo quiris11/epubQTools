@@ -366,7 +366,7 @@ i przygotowuje do Send to Kindle. `-h` pokazuje krótko wszystkie opcje
 | `-q` | Sprawdza książki i wypisuje ich problemy: błędy w plikach i stylach, problemy z okładką, brak autora, tytułu albo języka, fonty, których czytnik nie odczyta… Niczego nie zmienia. |
 | `-p` | Sprawdza książki programem EpubCheck, oficjalnym programem do sprawdzania EPUB (zob. [Dodatkowe narzędzia](#dodatkowe-narzędzia-nieobowiązkowe)). Niczego nie zmienia. |
 | `-k` | Zamienia poprawione książki na pliki MOBI dla starszych Kindle, programem kindlegen (zob. [Dodatkowe narzędzia](#dodatkowe-narzędzia-nieobowiązkowe)). Plik MOBI trafia obok poprawionej książki. |
-| `-n` | Zmienia nazwy **oryginalnych** plików na „Autor - Tytuł.epub”, według autora i tytułu zapisanych w książce. Jeśli taki plik już jest, dodaje „ (1)”. |
+| `-n` | Zmienia nazwy **oryginalnych** plików na „Autor - Tytuł.epub”, według autora i tytułu zapisanych w książce. Jeśli taki plik już jest, dodaje „ (1)”. Najpierw naprawia plik tak samo jak `--fix-missing-container` (np. `kindlegensrc.epub` wyjęty z pliku MOBI). |
 | `-t` | Kopiuje poprawione książki do katalogu `TS2K` jako „Tytuł.epub” (bez autora i bez `_moh`), gotowe do wysłania przez Send to Kindle. Potrzebuje nazw „Autor - Tytuł”, więc używaj go z `-n`. Katalog jest najpierw opróżniany (z `-i` podmieniane są tylko wybrane książki). |
 | `--author "Nazwisko, Imię"` | Zmienia autora zapisanego w **oryginalnej** książce. Tylko z `-i` i dla jednej książki. |
 | `--title "Tytuł"` | Zmienia tytuł zapisany w **oryginalnej** książce. Tylko z `-i` i dla jednej książki. |
@@ -399,7 +399,7 @@ w [ustawieniach wtyczki](#ustawienia).
 | `--remove-fonts` | Usuwa fonty książki; czytnik używa własnego fontu. |
 | `--book-margin LICZBA` | Dodaje lewy i prawy margines szerokości LICZBA pikseli. Nie działa z `-c`. |
 | `--skip-page-list` | Nie dodaje przybliżonych numerów stron. |
-| `--fix-missing-container` | Naprawia książkę, która się nie otwiera, bo brakuje pliku wskazującego, gdzie jest treść (`container.xml`), albo zły jest wpis o rodzaju pliku (`mimetype`). Zmienia **oryginalny** plik. |
+| `--fix-missing-container` | Naprawia książkę, która się nie otwiera, bo brakuje pliku wskazującego, gdzie jest treść (`container.xml`), albo zły jest wpis o rodzaju pliku (`mimetype`). Zmienia **oryginalny** plik. `-n` robi to samo przy zmianie nazwy. |
 
 #### Co zgłaszać (z `-q`)
 | Opcja | Co robi |

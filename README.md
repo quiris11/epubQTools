@@ -365,7 +365,7 @@ prepares them for Send to Kindle. `-h` lists all options in short.
 | `-q` | Checks the books and lists their problems: errors in the files and styles, problems with the cover, a missing author, title or language, fonts which readers cannot open… Nothing is changed. |
 | `-p` | Checks the books with EpubCheck, the official EPUB checker (see [Extra tools](#extra-tools-optional)). Nothing is changed. |
 | `-k` | Converts the fixed books to MOBI files for old Kindles, with kindlegen (see [Extra tools](#extra-tools-optional)). The MOBI file is saved next to the fixed book. |
-| `-n` | Renames the **original** files to "Author - Title.epub", with the author and the title written in the book. If such a file already exists, " (1)" is added. |
+| `-n` | Renames the **original** files to "Author - Title.epub", with the author and the title written in the book. If such a file already exists, " (1)" is added. First repairs the file the same way as `--fix-missing-container` (e.g. `kindlegensrc.epub` taken out of a MOBI file). |
 | `-t` | Copies the fixed books to the `TS2K` folder as "Title.epub" (without the author and without `_moh`), ready to send with Send to Kindle. Needs file names "Author - Title", so use it with `-n`. The folder is emptied first (with `-i` only the selected books are replaced). |
 | `--author "Surname, First Name"` | Changes the author written in the **original** book. Only with `-i` and one book. |
 | `--title "Title"` | Changes the title written in the **original** book. Only with `-i` and one book. |
@@ -398,7 +398,7 @@ explained in more detail in the [plugin settings](#settings).
 | `--remove-fonts` | Removes the fonts of the book; the reader uses its own font. |
 | `--book-margin NUMBER` | Adds a left and right margin of NUMBER pixels. Not with `-c`. |
 | `--skip-page-list` | Does not add approximate page numbers. |
-| `--fix-missing-container` | Repairs a book which does not open because the file telling where the content is (`container.xml`) is missing or the file type entry (`mimetype`) is wrong. Changes the **original** file. |
+| `--fix-missing-container` | Repairs a book which does not open because the file telling where the content is (`container.xml`) is missing or the file type entry (`mimetype`) is wrong. Changes the **original** file. `-n` does the same when renaming. |
 
 #### What to report (with `-q`)
 | Option | What it does |

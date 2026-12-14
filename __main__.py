@@ -25,6 +25,7 @@ from lib.epubqcheck import find_opf
 from lib.epubqfix import qfix
 from lib.epubqfix import problem_files
 from lib.epubqfix import rename_files
+from lib.epubqfix import repair_epub_structure
 from lib.fix_name_author import fix_name_author
 
 __license__ = 'GNU Affero GPL v3'
@@ -540,6 +541,33 @@ def skip_output_dirs(root, dirs, skip=(mohDir, tmpSend2KindDir)):
         dirs[:] = [d for d in dirs if d not in skip]
 
 
+def rename_book(root, f):
+    """-n for one book. Renaming changes the original file anyway, so a
+    missing or misplaced mimetype file and a missing or broken
+    META-INF/container.xml (e.g. kindlegensrc.epub unpacked from a MOBI
+    file) are repaired in it first, like --fix-missing-container does.
+    Returns the name the file has afterwards."""
+    path = os.path.join(root, f)
+    try:
+        zipfile.ZipFile(path).close()
+    except zipfile.BadZipfile as e:
+        print('! CRITICAL! Problem with file "%s": %s' % (f, e))
+        return f
+    try:
+        problems = repair_epub_structure(path, path)
+    except Exception as e:
+        # e.g. an encrypted entry: rename the book as it is
+        print('! ERROR! Repairing file "%s" failed: %s' % (f, e))
+        problems = []
+    for problem in problems or []:
+        print('* WARNING! Repaired in the original file: ' + problem)
+    with zipfile.ZipFile(path) as epbzf:
+        opf_root, opf_path = find_opf(epbzf)
+        if opf_path is None:
+            return f
+        return rename_files(opf_path, root, epbzf, f, f)
+
+
 def find_original_files():
     """(root, file) of the original EPUB files (not in the output folders),
     sorted alphabetically: files from the given directory first, then
@@ -891,27 +919,12 @@ def main():
         if ind_files:
             for n, (ind_root, ind_file) in enumerate(books(ind_files)):
                 counter += 1
-                try:
-                    epbzf = zipfile.ZipFile(os.path.join(ind_root, ind_file))
-                except zipfile.BadZipfile as e:
-                    print('! CRITICAL! Problem with file "%s": %s'
-                          % (ind_file, e))
-                    continue
-                with epbzf:
-                    opf_root, opf_path = find_opf(epbzf)
-                    # the later steps (-e, -q, -t...) work on the new name
-                    ind_files[n] = (ind_root, rename_files(
-                        opf_path, ind_root, epbzf, ind_file, ind_file))
+                # the later steps (-e, -q, -t...) work on the new name
+                ind_files[n] = (ind_root, rename_book(ind_root, ind_file))
         else:
             for root, f in books(find_original_files()):
                 counter += 1
-                try:
-                    epbzf = zipfile.ZipFile(os.path.join(root, f))
-                except zipfile.BadZipfile as e:
-                    print('! CRITICAL! Problem with file "%s": %s' % (f, e))
-                    continue
-                opf_root, opf_path = find_opf(epbzf)
-                rename_files(opf_path, root, epbzf, f, f)
+                rename_book(root, f)
         if counter == 0:
             print('* NO epub files for renaming found!')
 
