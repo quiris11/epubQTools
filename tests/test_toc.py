@@ -228,6 +228,25 @@ class FixHtmlTocTest(unittest.TestCase):
         self.assertEqual(self.heading(''), ['Spis treści'])
         self.assertEqual(self.heading('und'), ['Spis treści'])
 
+    def title(self, doc_title, book_lang='pl'):
+        global NCX
+        old = NCX
+        NCX = NCX.replace('<text>Book</text>', '<text>%s</text>' % doc_title)
+        try:
+            self.heading(book_lang)
+        finally:
+            NCX = old
+        toc = etree.parse(os.path.join(self.dir, 'epubQTools-toc.xhtml'))
+        return toc.xpath('//xhtml:title/text()', namespaces=XHTMLNS)
+
+    def test_new_toc_title_from_ncx(self):
+        self.assertEqual(self.title('Book'), ['Book'])
+
+    def test_new_toc_empty_title_filled(self):
+        # Follett "Krąg czasu": empty NCX docTitle, empty <title>
+        self.assertEqual(self.title(''), ['Spis treści'])
+        self.assertEqual(self.title(' ', 'de'), ['Inhalt'])
+
 
 class TocLandmarkTest(unittest.TestCase):
     """Send to Kindle takes the "Go to - Table of Contents" of an EPUB 3

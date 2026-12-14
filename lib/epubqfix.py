@@ -1905,6 +1905,11 @@ def fix_html_toc(soup, tempdir, xhtml_files, xhtml_file_paths,
                     if path:
                         a.set('href', path + frag)
             head = result.xpath('//xhtml:head', namespaces=XHTMLNS)[0]
+            # an NCX without docTitle text gives an empty <title>,
+            # invalid in XHTML
+            for title in result.xpath('//xhtml:title', namespaces=XHTMLNS):
+                if not ''.join(title.itertext()).strip():
+                    title.text = toc_title(book_lang)
             for ci in soup.xpath('//opf:item[@media-type="text/css"]',
                                  namespaces=OPFNS):
                 head.append(etree.fromstring(
@@ -2559,6 +2564,20 @@ def fix_various_opf_problems(soup, tempdir, xhtml_files,
         for mc in metacovers:
             if mc is not keep:
                 mc.getparent().remove(mc)
+
+    # a meta cover pointing to no manifest item (e.g. content="") hides
+    # the cover image from the search below: without a cover reference
+    # remove it, so the cover is found as in a book without both
+    metacovers = etree.XPath('//opf:meta[@name="cover"]',
+                             namespaces=OPFNS)(soup)
+    refcovers = etree.XPath('//opf:reference[@type="cover"]',
+                            namespaces=OPFNS)(soup)
+    if (len(metacovers) == 1 and len(refcovers) == 0 and
+            not soup.xpath('//opf:item[@id=$id]', namespaces=OPFNS,
+                           id=metacovers[0].get('content', ''))):
+        print('* Removing meta cover pointing to no item ("%s")...'
+              % metacovers[0].get('content', ''))
+        metacovers[0].getparent().remove(metacovers[0])
 
     # add missing meta cover and cover reference guide element
     metacovers = etree.XPath('//opf:meta[@name="cover"]',

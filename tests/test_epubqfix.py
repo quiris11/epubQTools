@@ -2220,6 +2220,64 @@ class CreateHtmlCoverTest(unittest.TestCase):
                          'Text/cover2.xhtml')
 
 
+class MetaCoverToNoItemTest(unittest.TestCase):
+    """A meta cover pointing to no item (Albatros/Woblink, Follett "Krąg
+    czasu": content="", no guide) is replaced by the found cover."""
+    OPF = ('<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
+           'xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>'
+           '<dc:language>pl</dc:language>%s</metadata><manifest>'
+           '<item id="i1" href="image/cover.JPG" media-type="image/jpeg"/>'
+           '<item id="c" href="cover.xhtml" '
+           'media-type="application/xhtml+xml"/>'
+           '<item id="t" href="t.xhtml" media-type="application/xhtml+xml"/>'
+           '</manifest><spine><itemref idref="c"/><itemref idref="t"/>'
+           '</spine>%s</package>')
+    NS = {'opf': 'http://www.idpf.org/2007/opf'}
+
+    def fix(self, meta, guide=''):
+        from lib.epubqfix import fix_various_opf_problems
+        soup = etree.fromstring((self.OPF % (meta, guide)).encode())
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name, body in (('cover.xhtml',
+                                '<p><img alt="cover" src="image/cover.JPG"/>'
+                                '</p>'),
+                               ('t.xhtml', '<p>Zażółć gęślą jaźń.</p>')):
+                with open(os.path.join(d, name), 'w') as f:
+                    f.write(XHTML % body)
+                files.append(os.path.join(d, name))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                soup = fix_various_opf_problems(soup, d, files,
+                                                ['cover.xhtml', 't.xhtml'])
+        return (soup.xpath('//opf:meta[@name="cover"]/@content',
+                           namespaces=self.NS),
+                soup.xpath('//opf:reference[@type="cover"]/@href',
+                           namespaces=self.NS), out.getvalue())
+
+    def test_empty_meta_cover(self):
+        metas, refs, out = self.fix('<meta name="cover" content=""/>')
+        self.assertEqual(metas, ['i1'])
+        self.assertEqual(refs, ['cover.xhtml'])
+        self.assertIn('Removing meta cover pointing to no item', out)
+
+    def test_meta_cover_to_missing_id(self):
+        metas, refs, out = self.fix('<meta name="cover" content="gone"/>')
+        self.assertEqual((metas, refs), (['i1'], ['cover.xhtml']))
+
+    def test_meta_cover_to_item_kept(self):
+        metas, refs, out = self.fix('<meta name="cover" content="i1"/>')
+        self.assertEqual((metas, refs), (['i1'], ['cover.xhtml']))
+        self.assertNotIn('Removing meta cover', out)
+
+    def test_empty_meta_cover_with_guide_left(self):
+        metas, refs, out = self.fix(
+            '<meta name="cover" content=""/>',
+            '<guide><reference type="cover" href="cover.xhtml"/></guide>')
+        self.assertEqual((metas, refs), ([''], ['cover.xhtml']))
+        self.assertNotIn('Removing meta cover', out)
+
+
 class SplitExtraCoverImagesTest(unittest.TestCase):
     OPF = ('<package xmlns="http://www.idpf.org/2007/opf"><metadata>'
            '<meta name="cover" content="ci"/></metadata><manifest>'
