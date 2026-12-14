@@ -58,8 +58,9 @@ from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           quote_urls, unquote_urls,
                           fix_mismatched_covers, qfix,
                           remove_spaces_from_names, OPFNS,
-                          declare_epub_prefix, fix_undeclared_prefixes,
-                          remove_undeclared_mbp_meta)
+                          declare_epub_prefix, fix_not_well_formed_files,
+                          remove_undeclared_mbp_meta, add_missing_body_tags,
+                          xml_error)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -1018,7 +1019,7 @@ class DeclareEpubPrefixTest(unittest.TestCase):
                 '<item id="c" href="style.css" media-type="text/css"/>'
                 '</manifest></package>')
             with redirect_stdout(io.StringIO()) as out:
-                fix_undeclared_prefixes(opf, d)
+                fix_not_well_formed_files(opf, d)
             self.assertEqual(out.getvalue(), '* Declaring the undeclared '
                              '"epub" namespace prefix in "toc 1.html"...\n')
             texts = {}
@@ -1086,7 +1087,7 @@ class RemoveUndeclaredMbpMetaTest(unittest.TestCase):
                 'media-type="application/x-dtbncx+xml"/>'
                 '</manifest></package>')
             with redirect_stdout(io.StringIO()) as out:
-                fix_undeclared_prefixes(opf, d)
+                fix_not_well_formed_files(opf, d)
             self.assertEqual(out.getvalue(), '* Removing 2 <mbp:meta> '
                              'elements with the undeclared "mbp" namespace '
                              'prefix from "toc.ncx"...\n')
@@ -1095,6 +1096,92 @@ class RemoveUndeclaredMbpMetaTest(unittest.TestCase):
                 text = f.read()
             self.assertEqual(text, re.sub(
                 r'.*<mbp:meta.*\n', '', self.NCX).replace('\n', '\r\n'))
+
+
+class AddMissingBodyTagsTest(unittest.TestCase):
+    # Instapaper, weekend.gazeta.pl: HTML serializer without the optional
+    # <body>, </body> and </html>, the XML declaration in a comment
+    STORY = ('<!--?xml version="1.0" encoding="UTF-8" ?--><!DOCTYPE html '
+             'PUBLIC "-//W3C//DTD XHTML 1.1//EN" '
+             '"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">\n'
+             '<html xml:lang="en-US" xmlns="http://www.w3.org/1999/xhtml">\n'
+             '<head>\n<title>Striptiz</title>\n</head>\n\n'
+             '<p>A &bull; B&nbsp;C</p>\n<div><p>D</p></div>\n'
+             '<hr/>\n<p><a href="https://weekend.gazeta.pl/">gazeta</a>'
+             '<br/><br/>\n</p>\n\n\n\n')
+
+    def body_texts(self, text):
+        tree = etree.fromstring(text.replace('&bull;', '').replace(
+            '&nbsp;', ' ').encode('utf-8'))
+        return [''.join(p.itertext()).strip() for p in tree.xpath(
+            '/x:html/x:body//x:p', namespaces={
+                'x': 'http://www.w3.org/1999/xhtml'})]
+
+    def test_tags_added(self):
+        new, added = add_missing_body_tags(self.STORY)
+        self.assertEqual(added, ['<body>', '</body>', '</html>'])
+        self.assertTrue(new.startswith(
+            '<?xml version="1.0" encoding="UTF-8" ?><!DOCTYPE html '))
+        self.assertIn('</head>\n<body>\n\n<p>A', new)
+        self.assertTrue(new.endswith('<br/><br/>\n</p>\n</body>\n</html>\n'))
+        self.assertEqual(self.body_texts(new), ['A  B C', 'D', 'gazeta'])
+
+    def test_closing_tags_kept(self):
+        # well formed without <body>: process_xhtml_file reads it
+        self.assertEqual(add_missing_body_tags(self.STORY + '</html>'),
+                         (None, []))
+        for end, added in (('</body>\n</html>', ['<body>']),
+                           ('</body>', ['<body>', '</html>'])):
+            new, tags = add_missing_body_tags(self.STORY + end + '\n')
+            self.assertEqual(tags, added)
+            self.assertEqual(new.count('</body>'), 1)
+            self.assertEqual(new.count('</html>'), 1)
+            self.assertEqual(self.body_texts(new), ['A  B C', 'D', 'gazeta'])
+
+    def test_crlf_kept(self):
+        new, _ = add_missing_body_tags(self.STORY.replace('\n', '\r\n'))
+        self.assertNotIn('\n', new.replace('\r\n', ''))
+        self.assertTrue(new.endswith('</p>\r\n</body>\r\n</html>\r\n'))
+
+    def test_no_change(self):
+        with_body = self.STORY.replace('</head>\n', '</head>\n<body>') + (
+            '</body></html>')
+        # with <body>, without </head>, other errors, <body> in a comment
+        for text in (with_body,
+                     self.STORY.replace('</head>', ''),
+                     self.STORY.replace('<div><p>D</p></div>', '<div>D'),
+                     with_body.replace('<body>', '<!-- <body> -->')):
+            self.assertEqual(add_missing_body_tags(text), (None, []))
+        self.assertIsNone(xml_error(with_body.replace('&bull;', '•')))
+
+    def test_files_of_book_fixed(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = {'story0.html': self.STORY,
+                     'story2.html': self.STORY.replace(
+                         '</head>\n', '</head>\n<body>') + '</body></html>\n'}
+            for name, text in files.items():
+                with open(os.path.join(d, name), 'w', encoding='utf-8',
+                          newline='') as f:
+                    f.write(text)
+            opf = etree.fromstring(
+                '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+                '<item id="s0" href="story0.html" '
+                'media-type="application/xhtml+xml"/>'
+                '<item id="s2" href="story2.html" '
+                'media-type="application/xhtml+xml"/>'
+                '</manifest></package>')
+            with redirect_stdout(io.StringIO()) as out:
+                fix_not_well_formed_files(opf, d)
+            self.assertEqual(out.getvalue(), '* Adding the missing <body>, '
+                             '</body> and </html> tags to "story0.html"...\n')
+            texts = {}
+            for name in files:
+                with open(os.path.join(d, name), encoding='utf-8',
+                          newline='') as f:
+                    texts[name] = f.read()
+            self.assertEqual(texts['story0.html'],
+                             add_missing_body_tags(self.STORY)[0])
+            self.assertEqual(texts['story2.html'], files['story2.html'])
 
 
 class RemoveUrlLineBreaksTest(unittest.TestCase):

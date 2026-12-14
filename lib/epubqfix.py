@@ -5010,17 +5010,24 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                 standalone=False, encoding='utf-8', doctype=set_dtd(opftree)))
 
 
-def undeclared_prefix_error(text, prefix):
-    """True when the XML text cannot be parsed only because the namespace
-    prefix is used without its declaration."""
+def xml_error(text):
+    """Return the parser error of the XML text, or None when it is well
+    formed. HTML entities are read as process_xhtml_file reads them."""
     for key in entities.keys():
         text = text.replace(key, entities[key])
     try:
         etree.fromstring(text.encode('utf-8'),
                          parser=etree.XMLParser(recover=False))
     except etree.XMLSyntaxError as e:
-        return 'Namespace prefix %s ' % prefix in str(e)
-    return False
+        return str(e)
+    return None
+
+
+def undeclared_prefix_error(text, prefix):
+    """True when the XML text cannot be parsed only because the namespace
+    prefix is used without its declaration."""
+    error = xml_error(text)
+    return error is not None and 'Namespace prefix %s ' % prefix in error
 
 
 def declare_epub_prefix(text):
@@ -5035,6 +5042,42 @@ def declare_epub_prefix(text):
     new = re.sub(r'<html(?=[\s/>])',
                  '<html xmlns:epub="%s"' % EPUBNS['epub'], text, count=1)
     return None if new == text else new
+
+
+BODY_START_RE = re.compile(r'<body[\s/>]')
+HEAD_END_RE = re.compile(r'</head\s*>')
+END_TAGS_RE = re.compile(r'(\s*</body\s*>)?(\s*</html\s*>)?\s*\Z')
+COMMENTED_XML_DECL_RE = re.compile(r'\A(\ufeff?)<!--(\?xml\b[^>]*?\?)-->')
+
+
+def add_missing_body_tags(text):
+    """Return the XHTML text with the missing <body>, </body> and </html>
+    tags added and the list of the added tags, or (None, []) when the file
+    needs no change or the change would not make it well formed.
+    Instapaper (2026-12, articles from weekend.gazeta.pl) writes some
+    articles through an HTML serializer that omits these optional tags
+    and turns the XML declaration into the comment <!--?xml ...?-->: in
+    HTML the file is valid, in XHTML it is not well formed and the program
+    skipped it (no hyphenation, no fixes)."""
+    if BODY_START_RE.search(text):
+        return None, []
+    head_end = HEAD_END_RE.search(text)
+    if head_end is None or xml_error(text) is None:
+        return None, []
+    nl = '\r\n' if '\r\n' in text else '\n'
+    rest = text[head_end.end():]
+    end = END_TAGS_RE.search(rest)
+    added = ['<body>']
+    if end.group(1) is None:
+        added.append('</body>')
+    if end.group(2) is None:
+        added.append('</html>')
+    new = (text[:head_end.end()] + nl + '<body>' + rest[:end.start()] +
+           nl + '</body>' + nl + '</html>' + nl)
+    new = COMMENTED_XML_DECL_RE.sub(r'\1<\2>', new)
+    if xml_error(new) is not None:
+        return None, []
+    return new, added
 
 
 MBP_META_RE = re.compile(
@@ -5055,9 +5098,10 @@ def remove_undeclared_mbp_meta(text):
     return (new, count) if count else (None, 0)
 
 
-def fix_undeclared_prefixes(opftree, rootepubdir):
+def fix_not_well_formed_files(opftree, rootepubdir):
     """Make the files that are not well formed only because of an
-    undeclared namespace prefix readable, before anything parses them."""
+    undeclared namespace prefix or the missing <body> tags readable,
+    before anything parses them."""
     for item in opftree.xpath('//opf:item[@href]', namespaces=OPFNS):
         media_type = item.get('media-type')
         if media_type not in ('application/xhtml+xml', 'text/html',
@@ -5080,13 +5124,23 @@ def fix_undeclared_prefixes(opftree, rootepubdir):
                       count, 'element' if count == 1 else 'elements',
                       os.path.basename(path)))
         else:
-            if 'epub:' not in text:
-                continue
-            new = declare_epub_prefix(text)
+            new = None
+            if not BODY_START_RE.search(text):
+                new, added = add_missing_body_tags(text)
+                if new is not None:
+                    print('* Adding the missing %s tags to "%s"...' % (
+                        ', '.join(added[:-1]) + ' and ' + added[-1]
+                        if len(added) > 1 else added[0],
+                        os.path.basename(path)))
+                    text = new
+            if 'epub:' in text:
+                declared = declare_epub_prefix(text)
+                if declared is not None:
+                    print('* Declaring the undeclared "epub" namespace '
+                          'prefix in "%s"...' % os.path.basename(path))
+                    new = declared
             if new is None:
                 continue
-            print('* Declaring the undeclared "epub" namespace prefix in '
-                  '"%s"...' % os.path.basename(path))
         with open(path, 'w', encoding='utf-8', newline='') as f:
             f.write(new)
 
@@ -5154,7 +5208,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
         print('! CRITICAL! dc:title (book title) element is NOT '
               'defined in OPF file. Unable to proceed...')
         return True
-    fix_undeclared_prefixes(opftree, opf_dir_abs)
+    fix_not_well_formed_files(opftree, opf_dir_abs)
     try:
         etree.XPath('//opf:item[@media-type="application/x-dtbncx+xml"]',
                     namespaces=OPFNS)(opftree)[0].get('href')
