@@ -185,5 +185,45 @@ class QcheckNcxDuplicatesTest(QcheckTestCase):
              "['../text/c1.xhtml'] found in NCX file"])
 
 
+class QcheckNotWellFormedTest(QcheckTestCase):
+    # the recover parser got bytes in io.StringIO: TypeError, qcheck
+    # crashed (Instapaper: <mbp:meta> in the NCX without xmlns:mbp)
+
+    def not_well_formed(self, opf_text, ncx_text):
+        with zipfile.ZipFile(os.path.join(self.dir, 'b.epub'), 'w') as z:
+            z.writestr('mimetype', 'application/epub+zip')
+            z.writestr('META-INF/container.xml', (
+                '<?xml version="1.0"?><container version="1.0" xmlns="urn:'
+                'oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                '<rootfile full-path="OEBPS/content.opf" media-type='
+                '"application/oebps-package+xml"/></rootfiles></container>'))
+            z.writestr('OEBPS/content.opf', opf_text)
+            z.writestr('OEBPS/toc.ncx', ncx_text)
+            z.writestr('OEBPS/c1.xhtml', XHTML % ('<p>%s</p>' % ENGLISH_TEXT))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            qcheck(self.dir, 'b.epub', True, False, False)
+        return [x.split(': "')[0] for x in out.getvalue().splitlines()
+                if 'not well formed' in x]
+
+    def test_ncx(self):
+        good_opf = opf([('c1', 'c1.xhtml', 'application/xhtml+xml'),
+                        ('ncx', 'toc.ncx', 'application/x-dtbncx+xml')],
+                       ['c1'])
+        bad_ncx = ncx([('c1.xhtml', [])]).replace(
+            '<content src="c1.xhtml"/>', '<content src="c1.xhtml"/>'
+            '<mbp:meta name="author">press.pl</mbp:meta>')
+        self.assertEqual(self.not_well_formed(good_opf, bad_ncx), [
+            'b.epub: CRITICAL! XML file "toc.ncx" is not well formed'])
+
+    def test_opf(self):
+        bad_opf = opf([('c1', 'c1.xhtml', 'application/xhtml+xml'),
+                       ('ncx', 'toc.ncx', 'application/x-dtbncx+xml')],
+                      ['c1']).replace('</metadata>', '<mbp:x/></metadata>')
+        self.assertEqual(self.not_well_formed(
+            bad_opf, ncx([('c1.xhtml', [])])), [
+            'b.epub: CRITICAL! XML file "content.opf" is not well formed'])
+
+
 if __name__ == '__main__':
     unittest.main()

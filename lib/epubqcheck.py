@@ -351,7 +351,7 @@ def qcheck_opf_file(opf_root, opf_path, _epubfile, _file_dec, alter,
     except etree.XMLSyntaxError as e:
         print('%sCRITICAL! XML file "%s" is not well '
               'formed: "%s"' % (_file_dec, os.path.basename(opf_path), e))
-        opfstring = io.StringIO(_epubfile.read(opf_path))
+        opfstring = io.BytesIO(_epubfile.read(opf_path))
         try:
             opftree = etree.parse(opfstring, recover_parser)
         except etree.XMLSyntaxError:
@@ -579,7 +579,7 @@ def qcheck_opf_file(opf_root, opf_path, _epubfile, _file_dec, alter,
     except etree.XMLSyntaxError as e:
         print('%sCRITICAL! XML file "%s" is not well '
               'formed: "%s"' % (_file_dec, ncxfile, e))
-        ncxtree = etree.parse(io.StringIO(ncxstr), recover_parser)
+        ncxtree = etree.parse(io.BytesIO(ncxstr), recover_parser)
     contents = etree.XPath('//ncx:content[@src]', namespaces=NCXNS)(ncxtree)
     cont_src_list = []
     for c in contents:
