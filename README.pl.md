@@ -38,6 +38,9 @@ Można z niego korzystać na dwa sposoby:
 Wyrazy są dzielone według zasad języka książki. Można to wyłączyć: we wtyczce
 ustawieniem „Dziel wyrazy”, w terminalu opcją `-s`.
 
+Tekst wyśrodkowany (np. dedykacja, motto) nie jest dzielony, a jego miękkie
+łączniki są usuwane: i tak ma oba brzegi nierówne.
+
 Słownik polski jest częścią epubQTools. Inne języki korzystają ze słowników
 calibre: wtyczka ma je zawsze, a terminal używa ich wtedy, gdy calibre jest
 zainstalowany na komputerze. calibre nie ma słownika francuskiego, więc książki
@@ -342,7 +345,7 @@ strony Amazona i sprawdzania nowych wersji.
 3. Zainstaluj potrzebne biblioteki (w Windows zamiast `python3` wpisuj `py`, tu
    i niżej):
    ```
-   python3 -m pip install lxml css-parser tinycss2
+   python3 -m pip install lxml css-parser tinycss2 cssselect
    ```
 
 ### Używanie
@@ -446,6 +449,7 @@ License w wersji 3 lub nowszej (plik [LICENSE](LICENSE)): każdy może go
 używać, czytać i zmieniać kod oraz przekazywać go dalej, także po zmianach –
 pod warunkiem, że razem z kodem i na tej samej licencji. Kilka części pochodzi
 od innych autorów i ma własne licencje (GPL 3, LGPL, BSD): kod z calibre,
-dzielenie wyrazów i polski słownik podziału, tinycss2 we wtyczce do calibre.
+dzielenie wyrazów i polski słownik podziału, tinycss2 i cssselect we wtyczce
+do calibre.
 Ich lista jest w pliku [NOTICE](NOTICE), a teksty licencji w katalogu
 [licenses/](licenses/).

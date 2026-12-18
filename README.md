@@ -36,6 +36,9 @@ You can use it in two ways:
 Words are hyphenated by the rules of the book's language. You can turn it off:
 the "Hyphenate words" setting in the plugin, `-s` in the terminal.
 
+Centered text (e.g. a dedication, a motto) is not hyphenated, and its soft
+hyphens are removed: both of its edges are ragged anyway.
+
 The Polish dictionary is part of epubQTools. Other languages use the dictionaries
 of calibre: the plugin always has them, the terminal uses them when calibre is
 installed on the computer. calibre has no French dictionary, so French books are
@@ -341,7 +344,7 @@ except the Amazon site and checking for new versions.
 3. Install the libraries it needs (on Windows type `py` instead of `python3`,
    here and below):
    ```
-   python3 -m pip install lxml css-parser tinycss2
+   python3 -m pip install lxml css-parser tinycss2 cssselect
    ```
 
 ### Using
@@ -445,5 +448,5 @@ version 3 or later (the file [LICENSE](LICENSE)): everyone may use it, read and
 change the code, and pass it on, also changed, as long as the code goes with
 it under the same license. A few parts come from other authors and keep their
 own licenses (GPL 3, LGPL, BSD): calibre code, hyphenation and the Polish
-hyphenation dictionary, tinycss2 in the calibre plugin. They are listed in
+hyphenation dictionary, tinycss2 and cssselect in the calibre plugin. They are listed in
 [NOTICE](NOTICE), and the license texts are in [licenses/](licenses/).
