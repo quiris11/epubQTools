@@ -57,3 +57,8 @@
     Copyright: Copyright (c) 2013-2020, Simon Sapin and contributors
     License: BSD-3-Clause
     The full text of the license is in licenses/tinycss2-BSD-3-Clause.txt.
+
+    Files: deps/cssselect/*
+    Copyright: Copyright (c) 2007-2012 Ian Bicking and contributors
+    License: BSD-3-Clause
+    The full text of the license is in licenses/cssselect-BSD-3-Clause.txt.

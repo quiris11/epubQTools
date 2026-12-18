@@ -40,6 +40,7 @@ from .hyphenation import (POLISH_WORD_RE, WORD_RE, hyphenator_for,
                           is_no_language, is_polish, looks_polish,
                           polish_hyphenator, primary_language)
 from .resource_data import read_resource
+from .centered import StyleSheets, centered_elements, is_centered_text
 from .beautify_book import beautify_book
 from collections import Counter
 from functools import reduce
@@ -1511,7 +1512,11 @@ def elements_in_book_language(bodies, book_lang):
 
 def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                                    dont_hyph_headers, skip_hyph,
-                                   book_lang=MY_LANGUAGE):
+                                   book_lang=MY_LANGUAGE,
+                                   centered=frozenset()):
+    """centered: the elements whose text is centered (centered_elements);
+    centered text has both edges ragged, so it is not hyphenated and its
+    old soft hyphens are removed."""
     # single letters are kept with the next word in Polish books only
     is_pl = is_polish(book_lang)
 
@@ -1559,12 +1564,14 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
     ignore_list = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'title']
     for t in texts:
         parent = t.getparent()
+        in_centered = bool(centered) and is_centered_text(t, centered)
         if dont_hyph_headers:
             # if parent in ignore_list do not hyphenate
+            kept = t.replace(HYPHEN_MARK, '') if in_centered else t
             try:
                 if (parent.tag.replace('{http://www.w3.org/1999/xhtml}',
                                        '') in ignore_list):
-                    fix_hanging_single_conjunctions_and_place_back(t, t)
+                    fix_hanging_single_conjunctions_and_place_back(t, kept)
                     continue
             except AttributeError:
                 continue
@@ -1578,7 +1585,7 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
             # create list with duplicates of ancestor list and ignore list
             tags = list(filter(set(ancestors).__contains__, ignore_list))
             if len(tags) > 0:
-                fix_hanging_single_conjunctions_and_place_back(t, t)
+                fix_hanging_single_conjunctions_and_place_back(t, kept)
                 continue
         lang = parent.get('{http://www.w3.org/XML/1998/namespace}lang')
         if lang is not None and \
@@ -1590,7 +1597,7 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
         else:
             # with combining marks inside words (e.g. Indic vowel signs)
             wlist = WORD_RE.findall(t)
-        if skip_hyph:
+        if skip_hyph or in_centered:
             for w in wlist:
                 newt += w.replace(HYPHEN_MARK, '')
         else:
@@ -4827,7 +4834,8 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        is_reset_css, opf_dir_abs, is_xml_ext_fixed, book_lang,
                        dont_hyph_headers, hidden_divs, hidden_classes,
                        class_styles, thin_space_files, invisible_runs,
-                       kindle_leftovers=None, pagebreak_ids=None):
+                       kindle_leftovers=None, pagebreak_ids=None,
+                       style_sheets=None):
     global qfixerr
     try:
         with open(xhfile, 'r', encoding='utf-8') as content_file:
@@ -4944,10 +4952,13 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
     xhtree = etree.fromstring(etree.tostring(xhtree, encoding='utf-8'))
     # print(etree.tostring(xhtree))
     if not is_no_language(book_lang):
+        centered = (centered_elements(xhtree, xhfile, style_sheets)
+                    if style_sheets is not None and not skip_hyph
+                    else frozenset())
         xhtree = hyphenate_and_fix_conjunctions(
             xhtree, HYPHEN_MARK,
             None if skip_hyph else hyphenator_for(book_lang)[0],
-            dont_hyph_headers, skip_hyph, book_lang)
+            dont_hyph_headers, skip_hyph, book_lang, centered)
     xhtree = fix_styles(xhtree)
     if is_xml_ext_fixed:
         xhtree = xml2html_fix_references(xhtree, os.path.dirname(xhfile),
@@ -5315,6 +5326,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     hidden_divs = {}
     hidden_classes = set()
     class_styles = find_class_styles(opftree, opf_dir_abs)
+    style_sheets = StyleSheets()
     thin_space_files = []
     invisible_runs = {}
     kindle_leftovers = [0, 0, 0]
@@ -5325,7 +5337,8 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
                            is_reset_css, opf_dir_abs, is_xml_ext_fixed,
                            book_lang, dont_hyph_headers, hidden_divs,
                            hidden_classes, class_styles, thin_space_files,
-                           invisible_runs, kindle_leftovers, pagebreak_ids)
+                           invisible_runs, kindle_leftovers, pagebreak_ids,
+                           style_sheets)
     print_hidden_divs(hidden_divs)
     print_kindle_leftovers(kindle_leftovers)
     if thin_space_files:

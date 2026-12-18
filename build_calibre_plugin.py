@@ -6,13 +6,13 @@
 #
 
 """Build the calibre plugin: a zip with calibre_plugin/ at the top, lib/
-and the libraries missing in calibre (tinycss2) in deps/, with NOTICE and the
-license texts.
+and the libraries missing in calibre (tinycss2, cssselect) in deps/, with
+NOTICE and the license texts.
 
     python3 build_calibre_plugin.py [OUTPUT.zip]
 
 The default output is epubQTools-calibre.zip next to this script. tinycss2
-is taken from the Python running this script. Install the plugin with
+and cssselect are taken from the Python running this script. Install the plugin with
 'calibre-customize -a OUTPUT.zip' or in calibre: Preferences > Plugins >
 Load plugin from file."""
 
@@ -38,21 +38,25 @@ def package_files(directory, prefix):
             yield path, prefix + rel
 
 
-def tinycss2_dir():
+# the libraries missing in calibre, bundled in deps/
+DEPS = ('tinycss2', 'cssselect')
+
+
+def package_dir(name):
     try:
-        import tinycss2
+        module = __import__(name)
     except ImportError:
-        sys.exit('tinycss2 is not installed for %s (pip install tinycss2)'
-                 % sys.executable)
-    return os.path.dirname(os.path.abspath(tinycss2.__file__))
+        sys.exit('%s is not installed for %s (pip install %s)'
+                 % (name, sys.executable, name))
+    return os.path.dirname(os.path.abspath(module.__file__))
 
 
-def build(output, tinycss2_path=None):
+def build(output):
     """Write the plugin zip to output and return the list of its names."""
-    tinycss2_path = tinycss2_path or tinycss2_dir()
     entries = list(package_files(os.path.join(HERE, 'calibre_plugin'), ''))
     entries += package_files(os.path.join(HERE, 'lib'), 'lib/')
-    entries += package_files(tinycss2_path, 'deps/tinycss2/')
+    for name in DEPS:
+        entries += package_files(package_dir(name), 'deps/%s/' % name)
     entries += [(os.path.join(HERE, name), name)
                 for name in ('NOTICE', 'LICENSE')]
     entries += package_files(os.path.join(HERE, 'licenses'), 'licenses/')

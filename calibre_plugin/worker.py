@@ -16,7 +16,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 def add_dependencies(plugin_path):
     """Make the libraries bundled in the plugin (deps/ in the zip, e.g.
-    tinycss2 missing in calibre) importable."""
+    tinycss2 and cssselect missing in calibre) importable."""
     deps = os.path.join(plugin_path, 'deps')
     if deps not in sys.path:
         sys.path.append(deps)

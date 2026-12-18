@@ -933,9 +933,11 @@ class TestBuild(unittest.TestCase):
                      'LICENSE', 'licenses/GPL-3.0.txt',
                      'licenses/LGPL-3.0.txt',
                      'licenses/tinycss2-BSD-3-Clause.txt',
+                     'licenses/cssselect-BSD-3-Clause.txt',
                      'lib/__init__.py', 'lib/epubqfix.py',
                      'lib/resources/dictionaries/hyph_pl_PL.dic',
-                     'deps/tinycss2/__init__.py'):
+                     'deps/tinycss2/__init__.py',
+                     'deps/cssselect/__init__.py', 'deps/cssselect/xpath.py'):
             self.assertIn(name, names)
         self.assertFalse([n for n in names
                           if n.endswith('.pyc') or '__pycache__' in n or
