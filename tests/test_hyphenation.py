@@ -158,8 +158,7 @@ class HyphenateBookLanguageTest(unittest.TestCase):
 
     def run_hyph(self, body, lang, hyph, skip=False):
         tree = etree.fromstring((XHTML % body).encode())
-        tree = hyphenate_and_fix_conjunctions(tree, '-', hyph, False, skip,
-                                              lang)
+        tree = hyphenate_and_fix_conjunctions(tree, '-', hyph, skip, lang)
         return etree.tostring(tree, encoding='unicode')
 
     def test_english(self):
@@ -207,11 +206,11 @@ class HyphenateBookLanguageTest(unittest.TestCase):
                                  'i Broadwayu. <em>kar\u00ad</em>'
                                  '<em>miło</em></p>').encode())
         once = hyphenate_and_fix_conjunctions(tree, HYPHEN_MARK, hyph,
-                                              False, False, 'pl')
+                                              False, 'pl')
         once = etree.tostring(once, encoding='unicode')
         twice = hyphenate_and_fix_conjunctions(
             etree.fromstring(once.encode()), HYPHEN_MARK, hyph, False,
-            False, 'pl')
+            'pl')
         self.assertIn(HYPHEN_MARK, once)
         self.assertEqual(etree.tostring(twice, encoding='unicode'), once)
 
@@ -228,7 +227,7 @@ class HyphenateBookLanguageTest(unittest.TestCase):
             'lang="pl"><p xml:lang="en">a</p><p>w kolorowa</p></body>'
             '</html>').encode())
         out = etree.tostring(hyphenate_and_fix_conjunctions(
-            tree, '-', hyphenation.polish_hyphenator(), False, False, 'pl'),
+            tree, '-', hyphenation.polish_hyphenator(), False, 'pl'),
             encoding='unicode')
         self.assertIn('<html xmlns="http://www.w3.org/1999/xhtml"><head>',
                       out)
@@ -263,7 +262,8 @@ class HyphenateBookLanguageTest(unittest.TestCase):
             '<p><i xml:lang="pl">kolorowa</i></p></div>', 'pl',
             hyphenation.polish_hyphenator())
         self.assertNotIn('lang="pl', out)
-        self.assertIn('<h1>ko-lo-ro-wa</h1><p>ko-lo-ro-wa</p>', out)
+        # headings are not hyphenated
+        self.assertIn('<h1>kolorowa</h1><p>ko-lo-ro-wa</p>', out)
         self.assertIn('<span xml:lang="en-GB">banana</span>', out)
         self.assertIn('<i>ko-lo-ro-wa</i>', out)
 
@@ -323,8 +323,7 @@ class SpacedWordsTest(unittest.TestCase):
             '<p>„<span>' + NB + 'Z' + NB + 'r' + NB + 'ó' + NB + 'b' + NB
             + 'm' + NB + 'y' + NB + NB + 't' + NB + '</span>o”.</p>'))
             .encode())
-        tree = hyphenate_and_fix_conjunctions(tree, '-', None, False, True,
-                                              'pl')
+        tree = hyphenate_and_fix_conjunctions(tree, '-', None, True, 'pl')
         self.assertIn('<span>' + NB + 'Z' + NB + 'r' + NB + 'ó' + NB + 'b'
                       + NB + 'm' + NB + 'y' + NB + ' t' + NB + '</span>o',
                       etree.tostring(tree, encoding='unicode'))
@@ -352,7 +351,7 @@ class SpacedWordsTest(unittest.TestCase):
         tree = etree.fromstring((XHTML % '<p>To <em>n i e  j e s t</em> '
                                  'w porządku.</p>').encode())
         tree = hyphenate_and_fix_conjunctions(
-            tree, '-', hyphenation.polish_hyphenator(), False, False, 'pl')
+            tree, '-', hyphenation.polish_hyphenator(), False, 'pl')
         out = etree.tostring(tree, encoding='unicode')
         self.assertIn('<em>n' + NB + 'i' + NB + 'e' + NB + ' j' + NB + 'e'
                       + NB + 's' + NB + 't</em> w' + NB + 'po-rząd-ku.',
@@ -360,8 +359,7 @@ class SpacedWordsTest(unittest.TestCase):
 
     def test_english_book_unchanged(self):
         tree = etree.fromstring((XHTML % '<p>t o  b e</p>').encode())
-        tree = hyphenate_and_fix_conjunctions(tree, '-', None, False, True,
-                                              'en')
+        tree = hyphenate_and_fix_conjunctions(tree, '-', None, True, 'en')
         self.assertIn('<p>t o  b e</p>', etree.tostring(tree,
                                                         encoding='unicode'))
 
@@ -449,7 +447,7 @@ class QfixLanguageTest(unittest.TestCase):
             with redirect_stdout(out):
                 qfix(self.dir, 'b.epub', os.path.join(self.dir, 'MOH'),
                      True, False, None, False, True, False, False, False,
-                     False, None, True, False)
+                     False, None, False)
         with zipfile.ZipFile(os.path.join(self.dir, 'MOH',
                                           'b_moh.epub')) as z:
             return (z.read('content.opf').decode(),

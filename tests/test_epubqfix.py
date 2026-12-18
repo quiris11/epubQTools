@@ -361,7 +361,7 @@ class QfixBrokenXhtmlTest(unittest.TestCase):
             with redirect_stdout(out):
                 qfix(d, 'b.epub', os.path.join(d, 'MOH'), True, False,
                      None, True, True, False, False, False, False, None,
-                     True, False)
+                     False)
             moh = os.path.join(d, 'MOH', 'b_moh.epub')
             self.assertTrue(os.path.exists(moh), out.getvalue())
             with zipfile.ZipFile(moh) as z:
@@ -411,7 +411,7 @@ def qfix_book(d, files, name='b.epub'):
     with redirect_stdout(out):
         qfix(d, name, os.path.join(d, 'MOH'), True, False,
              None, True, True, False, False, False, False, None,
-             True, False)
+             False)
     return out.getvalue()
 
 
@@ -583,7 +583,7 @@ class ExistingResetCssHyphensTest(unittest.TestCase):
             with redirect_stdout(out):
                 qfix(d, 'b.epub', os.path.join(d, 'MOH'), True,
                      reset_margins, None, skip_hyph, True, False, False,
-                     False, False, None, True, False)
+                     False, False, None, False)
             moh = os.path.join(d, 'MOH', 'b_moh.epub')
             self.assertTrue(os.path.exists(moh), out.getvalue())
             with zipfile.ZipFile(moh) as z:

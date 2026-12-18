@@ -190,7 +190,7 @@ class CenteredTest(unittest.TestCase):
 
 class HyphenateCenteredTest(unittest.TestCase):
 
-    def run_hyph(self, body, css, headers=False):
+    def run_hyph(self, body, css):
         d = tempfile.mkdtemp(prefix='eqt-test-')
         self.addCleanup(shutil.rmtree, d)
         with open(os.path.join(d, 's.css'), 'w') as f:
@@ -199,8 +199,7 @@ class HyphenateCenteredTest(unittest.TestCase):
         tree = etree.fromstring((XHTML % (LINK, body)).encode())
         centered = centered_elements(tree, path, StyleSheets())
         tree = hyphenate_and_fix_conjunctions(
-            tree, '-', hyphenation.polish_hyphenator(), headers, False, 'pl',
-            centered)
+            tree, '-', hyphenation.polish_hyphenator(), False, 'pl', centered)
         return etree.tostring(tree, encoding='unicode')
 
     def test_sign_not_hyphenated(self):
@@ -218,14 +217,16 @@ class HyphenateCenteredTest(unittest.TestCase):
                             '.tab { text-align: center }')
         self.assertIn('<p class="tab">dom w\u00a0lesie</p>', out)
 
-    def test_centered_header_without_old_hyphens(self):
-        # headers are not hyphenated (-r): a centered one loses the soft
-        # hyphens of the publisher too
+    def test_headings_not_hyphenated(self):
+        # centered or not, without the soft hyphens of the publisher; the
+        # text after a heading is hyphenated
         out = self.run_hyph(
-            '<h1>kryzy\u00adsowego</h1><h2 class="l">kryzy\u00adsowego</h2>',
-            'h1 { text-align: center }', headers=True)
+            '<h1>kryzy\u00adsowego</h1><div><h2 class="l"><em>w '
+            'kryzy\u00adsowego</em></h2>kolorowa</div>',
+            'h1 { text-align: center }')
         self.assertIn('<h1>kryzysowego</h1>', out)
-        self.assertIn('<h2 class="l">kryzy\u00adsowego</h2>', out)
+        self.assertIn('<h2 class="l"><em>w\u00a0kryzysowego</em></h2>'
+                      'ko-lo-ro-wa</div>', out)
 
     def test_tail_after_centered_inline(self):
         out = self.run_hyph(

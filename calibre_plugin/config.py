@@ -70,11 +70,7 @@ class ConfigWidget(QWidget):
         box = QGroupBox(tr('Hyphenation'), self)
         bl = QVBoxLayout(box)
         self.hyphenate = QCheckBox(tr('Hyphenate words'), box)
-        self.hyphenate_headers = QCheckBox(
-            tr('Hyphenate also words in headings (h1, h2, h3…)'), box)
-        self.hyphenate.toggled.connect(self.hyphenate_headers.setEnabled)
         bl.addWidget(self.hyphenate)
-        bl.addWidget(self.hyphenate_headers)
         layout.addWidget(box)
 
         box = QGroupBox(tr('Text appearance'), self)
@@ -194,7 +190,7 @@ class ConfigWidget(QWidget):
         row = QHBoxLayout()
         row.addStretch(1)
         defaults = QPushButton(tr('Restore defaults'), self)
-        defaults.setToolTip(tr('Settings like “-c -r -e” in the terminal.'))
+        defaults.setToolTip(tr('Settings like “-c -e” in the terminal.'))
         defaults.clicked.connect(lambda: self.show_settings(DEFAULTS))
         row.addWidget(defaults)
         right.addLayout(row)
@@ -239,8 +235,6 @@ class ConfigWidget(QWidget):
     def show_settings(self, settings):
         s = with_defaults(settings)
         self.hyphenate.setChecked(s['hyphenate'])
-        self.hyphenate_headers.setChecked(s['hyphenate_headers'])
-        self.hyphenate_headers.setEnabled(s['hyphenate'])
         self.reset_css.setChecked(s['reset_css'])
         self.align_buttons[s['align']].setChecked(True)
         self.remove_colors.setChecked(s['remove_colors'])
@@ -265,7 +259,6 @@ class ConfigWidget(QWidget):
                      if button.isChecked())
         return with_defaults({
             'hyphenate': self.hyphenate.isChecked(),
-            'hyphenate_headers': self.hyphenate_headers.isChecked(),
             'reset_css': self.reset_css.isChecked(),
             'align': align,
             'remove_colors': self.remove_colors.isChecked(),

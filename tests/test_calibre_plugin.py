@@ -128,13 +128,12 @@ class OldFakeDB(FakeDB):
 
 class TestOptions(unittest.TestCase):
 
-    def test_defaults_are_like_c_r_e(self):
+    def test_defaults_are_like_c_e(self):
         o = options.qfix_options({})
         self.assertEqual(o['_resetmargins'], False)     # -c
         self.assertEqual(o['arg_justify'], True)        # --skip-justify too
         self.assertEqual(o['arg_left'], False)
         self.assertEqual(o['skip_hyph'], False)
-        self.assertEqual(o['dont_hyph_headers'], True)      # -r
         self.assertEqual(o['skip_pages'], False)
         self.assertIsNone(o['pages'])
         self.assertEqual(options.DEFAULTS['description_pages'], False)
@@ -151,15 +150,15 @@ class TestOptions(unittest.TestCase):
 
     def test_settings(self):
         o = options.qfix_options({
-            'hyphenate': False, 'hyphenate_headers': False,
-            'reset_css': False, 'align': options.ALIGN_LEFT,
+            'hyphenate': False, 'reset_css': False,
+            'align': options.ALIGN_LEFT,
             'remove_colors': True, 'remove_fonts': True,
             'book_margin': 15, 'page_list': False})
         self.assertEqual(
-            (o['skip_hyph'], o['dont_hyph_headers'], o['_resetmargins'],
-             o['arg_justify'], o['arg_left'], o['del_colors'],
-             o['del_fonts'], o['html_margin'], o['skip_pages']),
-            (True, True, False, False, True, True, True, '15', True))
+            (o['skip_hyph'], o['_resetmargins'], o['arg_justify'],
+             o['arg_left'], o['del_colors'], o['del_fonts'],
+             o['html_margin'], o['skip_pages']),
+            (True, False, False, True, True, True, '15', True))
         o = options.qfix_options({'align': options.ALIGN_KEEP})
         self.assertEqual((o['arg_justify'], o['arg_left']), (False, False))
 
@@ -637,7 +636,7 @@ class TestKfx(unittest.TestCase):
         with redirect_stdout(out):
             epubqfix.qfix(self.dir, 'b.epub', os.path.join(self.dir, 'MOH'),
                           True, False, None, False, True, False, False,
-                          False, False, None, True, False)
+                          False, False, None, False)
         fixed = os.path.join(self.dir, 'MOH', 'b_moh.epub')
         self.assertTrue(os.path.isfile(fixed), out.getvalue())
         lang = kfx.book_language(fixed)

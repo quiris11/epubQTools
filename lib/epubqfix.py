@@ -1510,13 +1510,27 @@ def elements_in_book_language(bodies, book_lang):
     return found
 
 
+HEADINGS = {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
+
+
+def in_heading(el):
+    """Whether an element is a heading or is inside one."""
+    while el is not None:
+        if isinstance(el.tag, str) and etree.QName(el).localname in HEADINGS:
+            return True
+        el = el.getparent()
+    return False
+
+
 def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
-                                   dont_hyph_headers, skip_hyph,
-                                   book_lang=MY_LANGUAGE,
+                                   skip_hyph, book_lang=MY_LANGUAGE,
                                    centered=frozenset()):
-    """centered: the elements whose text is centered (centered_elements);
-    centered text has both edges ragged, so it is not hyphenated and its
-    old soft hyphens are removed."""
+    """Hyphenate the text and keep single letters with the next word.
+
+    Headings (h1-h6) and centered text (centered: the elements from
+    centered_elements) are not hyphenated and their old soft hyphens are
+    removed: a heading is short and a word split in it looks like a
+    mistake, centered text has both edges ragged anyway."""
     # single letters are kept with the next word in Polish books only
     is_pl = is_polish(book_lang)
 
@@ -1560,33 +1574,15 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
         )(source_file)
     except Exception:
         print('* No texts found...')
-    # Tag list used to ignore hyphenation
-    ignore_list = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'title']
     for t in texts:
         parent = t.getparent()
+        # the element the text is in (a tail is in the parent of its element)
+        owner = parent.getparent() if t.is_tail else parent
+        if in_heading(owner):
+            fix_hanging_single_conjunctions_and_place_back(
+                t, t.replace(HYPHEN_MARK, ''))
+            continue
         in_centered = bool(centered) and is_centered_text(t, centered)
-        if dont_hyph_headers:
-            # if parent in ignore_list do not hyphenate
-            kept = t.replace(HYPHEN_MARK, '') if in_centered else t
-            try:
-                if (parent.tag.replace('{http://www.w3.org/1999/xhtml}',
-                                       '') in ignore_list):
-                    fix_hanging_single_conjunctions_and_place_back(t, kept)
-                    continue
-            except AttributeError:
-                continue
-
-            # define entire list of ancestors of parent tag without namespace
-            # for fixing such problem: <h1><a>text</a></h1>
-            ancestors = [ancestor.xpath(
-                'local-name()'
-            ) for ancestor in parent.iterancestors()]
-
-            # create list with duplicates of ancestor list and ignore list
-            tags = list(filter(set(ancestors).__contains__, ignore_list))
-            if len(tags) > 0:
-                fix_hanging_single_conjunctions_and_place_back(t, kept)
-                continue
         lang = parent.get('{http://www.w3.org/XML/1998/namespace}lang')
         if lang is not None and \
                 primary_language(lang) != primary_language(book_lang):
@@ -4832,7 +4828,7 @@ def skip_not_well_formed(xhfile, e):
 
 def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        is_reset_css, opf_dir_abs, is_xml_ext_fixed, book_lang,
-                       dont_hyph_headers, hidden_divs, hidden_classes,
+                       hidden_divs, hidden_classes,
                        class_styles, thin_space_files, invisible_runs,
                        kindle_leftovers=None, pagebreak_ids=None,
                        style_sheets=None):
@@ -4958,7 +4954,7 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
         xhtree = hyphenate_and_fix_conjunctions(
             xhtree, HYPHEN_MARK,
             None if skip_hyph else hyphenator_for(book_lang)[0],
-            dont_hyph_headers, skip_hyph, book_lang, centered)
+            skip_hyph, book_lang, centered)
     xhtree = fix_styles(xhtree)
     if is_xml_ext_fixed:
         xhtree = xml2html_fix_references(xhtree, os.path.dirname(xhfile),
@@ -5157,8 +5153,7 @@ def fix_not_well_formed_files(opftree, rootepubdir):
 
 
 def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
-                 del_colors, del_fonts, html_margin, dont_hyph_headers,
-                 skip_pages, pages=None):
+                 del_colors, del_fonts, html_margin, skip_pages, pages=None):
     global qfixerr
     qfixerr = False
     opf_dir, opf_file_path, is_fixed = find_roots(_tempdir)
@@ -5321,8 +5316,6 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     convert_dl_to_ul(opftree, opf_dir_abs)
     if is_hyphenated:
         print('* Hyphenating texts...')
-        if dont_hyph_headers:
-            print('* ... except headers...')
     hidden_divs = {}
     hidden_classes = set()
     class_styles = find_class_styles(opftree, opf_dir_abs)
@@ -5335,7 +5328,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     for s in _xhtml_files:
         process_xhtml_file(s, opftree, link_reset_css, skip_hyph, opf_dir_abs,
                            is_reset_css, opf_dir_abs, is_xml_ext_fixed,
-                           book_lang, dont_hyph_headers, hidden_divs,
+                           book_lang, hidden_divs,
                            hidden_classes, class_styles, thin_space_files,
                            invisible_runs, kindle_leftovers, pagebreak_ids,
                            style_sheets)
@@ -5982,8 +5975,7 @@ def qfix(root, f, moh_dir, *args, **kwargs):
 
 def _qfix(root, f, moh_dir, _forced, _resetmargins, zbf,
          skip_hyph, arg_justify, arg_left, del_colors, del_fonts,
-         fix_container_only, html_margin, dont_hyph_headers, skip_pages,
-         pages=None):
+         fix_container_only, html_margin, skip_pages, pages=None):
     global qfixerr
     qfixerr = False
     if fix_container_only:
@@ -6009,8 +6001,7 @@ def _qfix(root, f, moh_dir, _forced, _resetmargins, zbf,
         print('* Hyphenating is turned OFF...')
     is_failed = process_epub(
         _tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
-        del_colors, del_fonts, html_margin, dont_hyph_headers, skip_pages,
-        pages)
+        del_colors, del_fonts, html_margin, skip_pages, pages)
     if not is_failed:
         os.makedirs(moh_dir, exist_ok=True)
         pack_epub(os.path.join(moh_dir, newfile), _tempdir)

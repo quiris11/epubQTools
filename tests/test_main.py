@@ -351,6 +351,16 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn('* Renamed file "y.epub"', log)
         self.assertNotIn('--- ', log)
 
+    def test_skip_hyphenate_headers_still_accepted(self):
+        # headings are never hyphenated now: -r does nothing, but commands
+        # with it keep working
+        self.make_full_epub('y.epub', 'Tytuł', 'Autor')
+        with_r = self.run_eqt('-r', '-e', '-l', self.dir)
+        self.assertEqual(with_r.returncode, 0, with_r.stderr)
+        self.assertEqual(with_r.stderr, '')
+        self.assertTrue(os.path.exists(os.path.join(self.dir, 'MOH',
+                                                    'y_moh.epub')))
+
     def test_quiet_output_hides_start_and_finish(self):
         result = self.run_eqt('-e', self.dir)
         self.assertNotIn('START ', result.stdout)

@@ -121,9 +121,11 @@ parser.add_argument("-e", "--epub", help="fix and hyphenate original epub "
 parser.add_argument("-s", "--skip-hyphenate",
                     help="do not hyphenate book (only with -e)",
                     action="store_true")
+# headings are never hyphenated now: -r is still accepted, so the commands
+# and scripts of the users keep working
 parser.add_argument("-r", "--skip-hyphenate-headers",
-                    help="do not hyphenate headers like h1, h2, h3..."
-                    "(only with -e)",
+                    help="no effect: headings (h1, h2, h3...) are never "
+                    "hyphenated",
                     action="store_true")
 parser.add_argument("--skip-page-list",
                     help="do not add a list of approximate pages to books "
@@ -1053,8 +1055,7 @@ def main():
                    args.skip_hyphenate, args.skip_justify, args.left,
                    args.remove_colors, args.remove_fonts,
                    args.fix_missing_container,
-                   args.book_margin, args.skip_hyphenate_headers,
-                   args.skip_page_list)
+                   args.book_margin, args.skip_page_list)
         if args.jobs:
             results = at_once(qfix, [(root, f, moh_dir_for(root)) + options
                                      for root, f in found])

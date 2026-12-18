@@ -165,8 +165,6 @@ POLISH = {
     # config.py: settings window
     'Hyphenation': 'Dzielenie wyrazów',
     'Hyphenate words': 'Dziel wyrazy',
-    'Hyphenate also words in headings (h1, h2, h3…)':
-    'Dziel też wyrazy w nagłówkach (h1, h2, h3…)',
     'Text appearance': 'Wygląd tekstu',
     'Add a CSS reset': 'Dołącz reset CSS',
     'Without this option a hyphenated book gets only the CSS “hyphens: '
@@ -232,8 +230,8 @@ POLISH = {
     'calibre raz dziennie pyta GitHuba, czy wyszła nowsza wersja '
     'epubQTools. Nic o Twoich książkach nie jest wysyłane.',
     'Restore defaults': 'Przywróć domyślne',
-    'Settings like “-c -r -e” in the terminal.':
-    'Ustawienia jak „-c -r -e” w terminalu.',
+    'Settings like “-c -e” in the terminal.':
+    'Ustawienia jak „-c -e” w terminalu.',
 }
 
 TRANSLATIONS = {'pl': POLISH}
