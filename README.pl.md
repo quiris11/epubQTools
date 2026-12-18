@@ -38,8 +38,9 @@ Można z niego korzystać na dwa sposoby:
 Wyrazy są dzielone według zasad języka książki. Można to wyłączyć: we wtyczce
 ustawieniem „Dziel wyrazy”, w terminalu opcją `-s`.
 
-Tekst wyśrodkowany (np. dedykacja, motto) nie jest dzielony, a jego miękkie
-łączniki są usuwane: i tak ma oba brzegi nierówne.
+Nagłówki (h1, h2, h3…) i tekst wyśrodkowany (np. dedykacja, motto) nie są
+dzielone, a ich miękkie łączniki są usuwane: nagłówek jest krótki i podzielony
+w nim wyraz wygląda jak błąd, a tekst wyśrodkowany i tak ma oba brzegi nierówne.
 
 Słownik polski jest częścią epubQTools. Inne języki korzystają ze słowników
 calibre: wtyczka ma je zawsze, a terminal używa ich wtedy, gdy calibre jest
@@ -320,7 +321,6 @@ doinstalowanie `uidmap` (`sudo apt install uidmap`).
 | Ustawienie | Domyślnie | Co robi |
 |---|---|---|
 | Dziel wyrazy | tak | Dzieli wyrazy w języku książki. Wyłączone: epubQTools nie dzieli wyrazów. |
-| Dziel też wyrazy w nagłówkach (h1, h2, h3…) | nie | Dzieli także tytuły rozdziałów. Zwykle wyglądają lepiej bez tego. |
 | Dołącz reset CSS | nie | Dodaje do każdej strony książki mały plik stylów: te same małe marginesy (5 pt) wokół tekstu, akapity bez lewego i prawego marginesu i w zwykłej wielkości, jeden font w całym tekście. Przydaje się, gdy książka wygląda inaczej w każdym czytniku. Bez tego książka zachowuje swój wygląd. |
 | Wyrównanie tekstu | Wyjustuj tekst wyrównany do lewej | *Wyjustuj tekst wyrównany do lewej*: tekst dostaje równy prawy brzeg. *Wyrównaj do lewej tekst wyjustowany*: odwrotnie, prawy brzeg jest nierówny. *Bez zmian*: wyrównanie zostaje takie jak w książce. |
 | Usuń kolory | nie | Usuwa kolory tekstu i tła, żeby książka wyglądała tak samo na czytnikach czarno-białych i w trybie nocnym. Działa tylko wtedy, gdy wyrównanie nie jest „Bez zmian”. |
@@ -387,14 +387,13 @@ i przygotowuje do Send to Kindle. `-h` pokazuje krótko wszystkie opcje
 | `-j [N]` | Z `-e` albo `-p`: pracuje na N książkach naraz, co jest szybsze na komputerze z kilkoma procesorami. Bez N: tyle książek naraz, ile komputer ma procesorów (ile – pokazuje `-h`). Komunikaty są takie same i w tej samej kolejności jak bez `-j`. Pozostałe kroki (`-n`, `-t`, `-k`, `-q`) idą jak dotąd po jednej książce. Każda książka robiona naraz zajmuje osobno pamięć (z `-p` także osobną Javę), więc gdy komputer zwalnia, podaj mniejsze N, np. `-j 4`. |
 
 #### Jak poprawiać (z `-e`)
-W terminalu reset CSS i dzielenie nagłówków są włączone; `-c -r` daje ten sam
-wynik co wtyczka z ustawieniami domyślnymi. Dokładniejszy opis każdej opcji jest
+W terminalu reset CSS jest włączony; `-c` daje ten sam wynik co wtyczka
+z ustawieniami domyślnymi. Dokładniejszy opis każdej opcji jest
 w [ustawieniach wtyczki](#ustawienia).
 
 | Opcja | Co robi |
 |---|---|
 | `-s` | Nie dzieli wyrazów. |
-| `-r` | Nie dzieli wyrazów w nagłówkach (h1, h2, h3…). |
 | `-c` | Nie dodaje resetu CSS (książka zachowuje swój wygląd). |
 | `--skip-justify` | Zostawia wyrównanie tekstu takie jak w książce (zwykle tekst wyrównany do lewej jest justowany). |
 | `--left` | Wyrównuje do lewej tekst wyjustowany (wersja próbna). |

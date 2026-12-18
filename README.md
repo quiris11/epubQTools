@@ -36,8 +36,9 @@ You can use it in two ways:
 Words are hyphenated by the rules of the book's language. You can turn it off:
 the "Hyphenate words" setting in the plugin, `-s` in the terminal.
 
-Centered text (e.g. a dedication, a motto) is not hyphenated, and its soft
-hyphens are removed: both of its edges are ragged anyway.
+Headings (h1, h2, h3…) and centered text (e.g. a dedication, a motto) are not
+hyphenated, and their soft hyphens are removed: a heading is short and a split
+word in it looks like a mistake, centered text has both edges ragged anyway.
 
 The Polish dictionary is part of epubQTools. Other languages use the dictionaries
 of calibre: the plugin always has them, the terminal uses them when calibre is
@@ -319,7 +320,6 @@ on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
 | Setting | Default | What it does |
 |---|---|---|
 | Hyphenate words | on | Hyphenates words in the language of the book. Off: words are not hyphenated by epubQTools. |
-| Hyphenate also words in headings (h1, h2, h3…) | off | Hyphenates also the chapter titles. Usually they look better without it. |
 | Add a CSS reset | off | Adds a small style file to every page of the book: the same small margins (5 pt) around the text, paragraphs without left and right margins and in the normal font size, one font for the whole text. Use it when the book looks different in every reader. Without it the book keeps its own look. |
 | Text alignment | Justify text aligned to the left | *Justify text aligned to the left*: the text gets even right edges. *Align justified text to the left*: the other way round, the right edge is uneven. *No change*: the alignment stays as in the book. |
 | Remove colors | off | Removes the colors of the text and the background, so the book looks the same on black-and-white readers and in the night mode. Works only when the alignment is not “No change”. |
@@ -386,14 +386,13 @@ prepares them for Send to Kindle. `-h` lists all options in short.
 | `-j [N]` | With `-e` or `-p`: works on N books at once, which is faster on a computer with several processors. Without N: as many books at once as the computer has processors (`-h` shows how many). The messages are the same and in the same order as without `-j`. The other steps (`-n`, `-t`, `-k`, `-q`) still go one book at a time. Every book done at once needs its own memory (with `-p` also its own Java), so if the computer slows down, give a smaller N, e.g. `-j 4`. |
 
 #### How to fix (with `-e`)
-In the terminal the CSS reset and the hyphenation of headings are on; `-c -r`
-gives the same result as the plugin with its default settings. Each option is
+In the terminal the CSS reset is on; `-c` gives the same result as the plugin
+with its default settings. Each option is
 explained in more detail in the [plugin settings](#settings).
 
 | Option | What it does |
 |---|---|
 | `-s` | Does not hyphenate words. |
-| `-r` | Does not hyphenate words in headings (h1, h2, h3…). |
 | `-c` | Does not add the CSS reset (the book keeps its own look). |
 | `--skip-justify` | Leaves the text alignment as in the book (normally text aligned to the left gets justified). |
 | `--left` | Aligns justified text to the left (test version). |
