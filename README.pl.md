@@ -45,7 +45,9 @@ w nim wyraz wygląda jak błąd, a tekst wyśrodkowany i tak ma oba brzegi nier�
 Słownik polski jest częścią epubQTools. Inne języki korzystają ze słowników
 calibre: wtyczka ma je zawsze, a terminal używa ich wtedy, gdy calibre jest
 zainstalowany na komputerze. calibre nie ma słownika francuskiego, więc książki
-francuskie nie są dzielone. Książka bez języka jest traktowana jak polska.
+francuskie nie są dzielone. Książka bez języka jest traktowana jak polska tylko
+wtedy, gdy jej tekst wygląda na polski; inaczej dostaje język `und` („nieokreślony”)
+i nie jest dzielona.
 
 ### Kindle: książka „po angielsku”, a wyrazy dzielone po polsku
 Gdy epubQTools dzieli wyrazy, usuwa oznaczenie języka książki (`lang`,

@@ -43,7 +43,9 @@ word in it looks like a mistake, centered text has both edges ragged anyway.
 The Polish dictionary is part of epubQTools. Other languages use the dictionaries
 of calibre: the plugin always has them, the terminal uses them when calibre is
 installed on the computer. calibre has no French dictionary, so French books are
-not hyphenated. A book without a language is treated as Polish.
+not hyphenated. A book without a language is treated as Polish only when its
+text looks Polish; otherwise its language is set to `und` ("undetermined") and
+it is not hyphenated.
 
 ### Kindle: an "English" book with words hyphenated the Polish way
 When epubQTools hyphenates words, it removes the language of the book (`lang`,
