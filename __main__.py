@@ -121,12 +121,6 @@ parser.add_argument("-e", "--epub", help="fix and hyphenate original epub "
 parser.add_argument("-s", "--skip-hyphenate",
                     help="do not hyphenate book (only with -e)",
                     action="store_true")
-# headings are never hyphenated now: -r is still accepted, so the commands
-# and scripts of the users keep working
-parser.add_argument("-r", "--skip-hyphenate-headers",
-                    help="no effect: headings (h1, h2, h3...) are never "
-                    "hyphenated",
-                    action="store_true")
 parser.add_argument("--skip-page-list",
                     help="do not add a list of approximate pages to books "
                     "without one (only with -e)",
