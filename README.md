@@ -36,10 +36,17 @@ You can use it in two ways:
 Words are hyphenated by the rules of the book's language. You can turn it off:
 the "Hyphenate words" setting in the plugin, `-s` in the terminal.
 
+Headings (h1, h2, h3…) and centered text (e.g. a dedication, a motto) are not
+hyphenated, and their soft hyphens are removed: a heading is short and a split
+word in it looks like a mistake, centered text has both edges ragged anyway.
+
 The Polish dictionary is part of epubQTools. Other languages use the dictionaries
 of calibre: the plugin always has them, the terminal uses them when calibre is
 installed on the computer. calibre has no French dictionary, so French books are
-not hyphenated. A book without a language is treated as Polish.
+not hyphenated. A book without a language is treated as Polish only when its
+text looks Polish; otherwise its language is set to `und` ("undetermined") and
+it is not hyphenated. Send to Kindle replaces `und` with English, so if a
+Kindle hyphenates such a book by itself, it uses the English rules.
 
 ### Kindle: an "English" book with words hyphenated the Polish way
 When epubQTools hyphenates words, it removes the language of the book (`lang`,
@@ -316,7 +323,6 @@ on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
 | Setting | Default | What it does |
 |---|---|---|
 | Hyphenate words | on | Hyphenates words in the language of the book. Off: words are not hyphenated by epubQTools. |
-| Hyphenate also words in headings (h1, h2, h3…) | off | Hyphenates also the chapter titles. Usually they look better without it. |
 | Add a CSS reset | off | Adds a small style file to every page of the book: the same small margins (5 pt) around the text, paragraphs without left and right margins and in the normal font size, one font for the whole text. Use it when the book looks different in every reader. Without it the book keeps its own look. |
 | Text alignment | Justify text aligned to the left | *Justify text aligned to the left*: the text gets even right edges. *Align justified text to the left*: the other way round, the right edge is uneven. *No change*: the alignment stays as in the book. |
 | Remove colors | off | Removes the colors of the text and the background, so the book looks the same on black-and-white readers and in the night mode. Works only when the alignment is not “No change”. |
@@ -341,7 +347,7 @@ except the Amazon site and checking for new versions.
 3. Install the libraries it needs (on Windows type `py` instead of `python3`,
    here and below):
    ```
-   python3 -m pip install lxml css-parser tinycss2
+   python3 -m pip install lxml css-parser tinycss2 cssselect
    ```
 
 ### Using
@@ -383,14 +389,13 @@ prepares them for Send to Kindle. `-h` lists all options in short.
 | `-j [N]` | With `-e` or `-p`: works on N books at once, which is faster on a computer with several processors. Without N: as many books at once as the computer has processors (`-h` shows how many). The messages are the same and in the same order as without `-j`. The other steps (`-n`, `-t`, `-k`, `-q`) still go one book at a time. Every book done at once needs its own memory (with `-p` also its own Java), so if the computer slows down, give a smaller N, e.g. `-j 4`. |
 
 #### How to fix (with `-e`)
-In the terminal the CSS reset and the hyphenation of headings are on; `-c -r`
-gives the same result as the plugin with its default settings. Each option is
+In the terminal the CSS reset is on; `-c` gives the same result as the plugin
+with its default settings. Each option is
 explained in more detail in the [plugin settings](#settings).
 
 | Option | What it does |
 |---|---|
 | `-s` | Does not hyphenate words. |
-| `-r` | Does not hyphenate words in headings (h1, h2, h3…). |
 | `-c` | Does not add the CSS reset (the book keeps its own look). |
 | `--skip-justify` | Leaves the text alignment as in the book (normally text aligned to the left gets justified). |
 | `--left` | Aligns justified text to the left (test version). |
@@ -445,5 +450,5 @@ version 3 or later (the file [LICENSE](LICENSE)): everyone may use it, read and
 change the code, and pass it on, also changed, as long as the code goes with
 it under the same license. A few parts come from other authors and keep their
 own licenses (GPL 3, LGPL, BSD): calibre code, hyphenation and the Polish
-hyphenation dictionary, tinycss2 in the calibre plugin. They are listed in
+hyphenation dictionary, tinycss2 and cssselect in the calibre plugin. They are listed in
 [NOTICE](NOTICE), and the license texts are in [licenses/](licenses/).
