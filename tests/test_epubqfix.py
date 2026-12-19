@@ -60,7 +60,7 @@ from lib.epubqfix import (pack_epub, repair_epub_structure, author_names,
                           remove_spaces_from_names, OPFNS,
                           declare_epub_prefix, fix_not_well_formed_files,
                           remove_undeclared_mbp_meta, add_missing_body_tags,
-                          xml_error)
+                          fix_ncx_dtd_uid, xml_error)
 
 XHTML = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text</p>%s'
          '</body></html>')
@@ -2887,3 +2887,48 @@ class RemoveCssColorsTest(unittest.TestCase):
             remove_css_colors(css),
             '.color:hover {border-color: red; text-decoration: none}\n'
             '@media screen { a {} }')
+
+
+class FixNcxDtdUidTest(unittest.TestCase):
+    OPF = ('<package xmlns="http://www.idpf.org/2007/opf" version="2.0" '
+           'unique-identifier="BookId"><metadata '
+           'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+           '<dc:identifier id="BookId">urn:uuid:1234</dc:identifier>'
+           '</metadata><manifest><item id="ncx" href="toc.ncx" '
+           'media-type="application/x-dtbncx+xml"/></manifest>'
+           '<spine toc="ncx"/></package>')
+    NAV = ('<navMap><navPoint id="p1" playOrder="1"><navLabel><text>A'
+           '</text></navLabel><content src="a.html"/></navPoint></navMap>')
+
+    def fix(self, ncx):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        with open(os.path.join(d, 'toc.ncx'), 'w', encoding='utf-8') as f:
+            f.write(ncx)
+        fix_ncx_dtd_uid(etree.ElementTree(etree.fromstring(self.OPF)), d)
+        root = etree.parse(os.path.join(d, 'toc.ncx')).getroot()
+        ns = {'ncx': 'http://www.daisy.org/z3986/2005/ncx/'}
+        return root, ns
+
+    def test_missing_head_created(self):
+        root, ns = self.fix(
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" '
+            'version="2005-1">' + self.NAV + '</ncx>')
+        self.assertEqual(etree.QName(root[0]).localname, 'head')
+        self.assertEqual(root.xpath(
+            'ncx:head/ncx:meta[@name="dtb:uid"]/@content', namespaces=ns),
+            ['urn:uuid:1234'])
+        self.assertEqual(len(root.xpath('//ncx:navPoint', namespaces=ns)), 1)
+
+    def test_existing_head_kept(self):
+        root, ns = self.fix(
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" '
+            'version="2005-1"><head><meta name="dtb:depth" content="1"/>'
+            '</head>' + self.NAV + '</ncx>')
+        self.assertEqual(len(root.xpath('ncx:head', namespaces=ns)), 1)
+        self.assertEqual(root.xpath(
+            'ncx:head/ncx:meta/@name', namespaces=ns),
+            ['dtb:depth', 'dtb:uid'])
+        self.assertEqual(root.xpath(
+            'ncx:head/ncx:meta[@name="dtb:uid"]/@content', namespaces=ns),
+            ['urn:uuid:1234'])

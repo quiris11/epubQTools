@@ -2913,7 +2913,14 @@ def fix_ncx_dtd_uid(opftree, tempdir):
             '{http://www.daisy.org/z3986/2005/ncx/}meta',
             attrib={'name': 'dtb:uid', 'content': ''}
         )
-        ncxtree.xpath('//ncx:head', namespaces=NCXNS)[0].append(newmetadtd)
+        heads = ncxtree.xpath('//ncx:head', namespaces=NCXNS)
+        if heads:
+            head = heads[0]
+        else:
+            # old Instapaper books have an NCX file without <head>
+            head = etree.Element('{http://www.daisy.org/z3986/2005/ncx/}head')
+            ncxtree.getroot().insert(0, head)
+        head.append(newmetadtd)
         metadtd = etree.XPath('//ncx:meta[@name="dtb:uid"]',
                               namespaces=NCXNS)(ncxtree)[0]
     if metadtd.get('content') != dc_identifier:
