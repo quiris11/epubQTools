@@ -343,7 +343,7 @@ except the Amazon site and checking for new versions.
 1. Install Python 3 (https://www.python.org).
 2. Download "Source code (zip)" from the
    [latest release](https://github.com/quiris11/epubQTools/releases/latest)
-   and unpack it, e.g. to the folder `epubQTools-1.4`.
+   and unpack it, e.g. to the folder `epubQTools-1.5`.
 3. Install the libraries it needs (on Windows type `py` instead of `python3`,
    here and below):
    ```
@@ -354,10 +354,10 @@ except the Amazon site and checking for new versions.
 The last part of the command is the folder with the books (subfolders are
 included):
 ```
-python3 epubQTools-1.4 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
-python3 epubQTools-1.4 -i -e ~/Books   # choose from a list which books to fix
-python3 epubQTools-1.4 -e -j ~/Books   # fix all books, several at once (faster)
-python3 epubQTools-1.4 -q ~/Books      # check the books and list their problems
+python3 epubQTools-1.5 -e ~/Books      # fix all books; the fixed books go to ~/Books/MOH
+python3 epubQTools-1.5 -i -e ~/Books   # choose from a list which books to fix
+python3 epubQTools-1.5 -e -j ~/Books   # fix all books, several at once (faster)
+python3 epubQTools-1.5 -q ~/Books      # check the books and list their problems
 ```
 Books already fixed are skipped (`-f` fixes them again).
 
