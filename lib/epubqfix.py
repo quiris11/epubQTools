@@ -66,9 +66,12 @@ css_parser.log.raiseExceptions = False
 recover_parser = etree.XMLParser(recover=True)
 
 hyph = polish_hyphenator()
-# the language of books without one (and of books with a wrong one when
-# their text is Polish)
+# the language of books whose text is Polish but whose language is
+# missing or wrong
 MY_LANGUAGE = 'pl'
+# the language of books without one whose text is not Polish
+# ("undetermined": such a book is not hyphenated)
+UNKNOWN_LANGUAGE = 'und'
 # the heading of the new HTML TOC page (and the name of the "toc"
 # landmark) by the language of the book; other languages get English
 TOC_TITLES = {
@@ -1823,9 +1826,8 @@ def css_href_from(textdir, css_href, tempdir):
 
 def toc_title(book_lang):
     """The heading of a table of contents in the language of the book
-    (a book without a language is Polish)."""
-    if is_no_language(book_lang):
-        return TOC_TITLES[MY_LANGUAGE]
+    (English for a book without a language: its text is not Polish, or
+    it would have "pl" by now)."""
     return TOC_TITLES.get(primary_language(book_lang), TOC_TITLES['en'])
 
 
@@ -2527,26 +2529,40 @@ def fix_various_opf_problems(soup, tempdir, xhtml_files,
             for attr in list(lang.attrib):
                 del lang.attrib[attr]
 
-    # Polish (also written as pl-PL, pol etc.) and no language become
-    # "pl"; another language is kept unless the text is Polish
+    # Polish (also written as pl-PL, pol etc.) becomes "pl"; no language
+    # becomes "pl" only when the text is Polish, otherwise "und" (empty)
+    # or stays (und, zxx, mul); another language is kept unless the text
+    # is Polish
     for lang in soup.xpath("//dc:language", namespaces=DCNS):
-        if is_polish(lang.text) or is_no_language(lang.text):
+        if is_polish(lang.text):
             if lang.text != MY_LANGUAGE:
                 print('* Correcting book language to: ' + MY_LANGUAGE)
                 lang.text = MY_LANGUAGE
+        elif is_no_language(lang.text):
+            if looks_polish(book_texts(xhtml_files)):
+                print('* The text of the book is Polish. Correcting book '
+                      'language to: ' + MY_LANGUAGE)
+                lang.text = MY_LANGUAGE
+            elif not (lang.text or '').strip():
+                print('* Book language is empty and the text is not '
+                      'Polish. Setting book language to: '
+                      + UNKNOWN_LANGUAGE)
+                lang.text = UNKNOWN_LANGUAGE
         elif looks_polish(book_texts(xhtml_files)):
             print('* The text of the book is Polish, not "%s". Correcting '
                   'book language to: %s' % (lang.text.strip(), MY_LANGUAGE))
             lang.text = MY_LANGUAGE
 
-    # add missing dc:language
+    # add missing dc:language: "pl" for a Polish text, otherwise "und"
     if len(soup.xpath("//dc:language", namespaces=DCNS)) == 0:
-        print('* Setting missing book language to: ' + MY_LANGUAGE)
+        new_lang = (MY_LANGUAGE if looks_polish(book_texts(xhtml_files))
+                    else UNKNOWN_LANGUAGE)
+        print('* Setting missing book language to: ' + new_lang)
         for metadata in soup.xpath("//opf:metadata", namespaces=OPFNS):
             newlang = etree.Element(
                 '{http://purl.org/dc/elements/1.1/}language'
             )
-            newlang.text = MY_LANGUAGE
+            newlang.text = new_lang
             metadata.insert(0, newlang)
 
     # remove multiple meta covers, prefer the one pointing to the image
@@ -5280,7 +5296,11 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     # one of calibre (none without calibre)
     if not skip_hyph:
         book_hyph, dic_name = hyphenator_for(book_lang)
-        if book_hyph is None:
+        if book_hyph is None and is_no_language(book_lang):
+            print('* The language of the book is unknown ("%s"). '
+                  'Hyphenating is turned OFF...' % book_lang)
+            skip_hyph = True
+        elif book_hyph is None:
             print('* No hyphenation dictionary for the book language "%s" '
                   '(%s). Hyphenating is turned OFF...' %
                   (book_lang, dic_name))

@@ -407,13 +407,37 @@ class BookLanguageTest(unittest.TestCase):
         self.assertEqual(langs, ['pl'])
         self.assertIn('The text of the book is Polish, not "en"', out)
 
-    def test_polish_variants_and_missing(self):
+    def test_polish_variants(self):
         for tag in ('<dc:language>pl-PL</dc:language>',
-                    '<dc:language>pol</dc:language>',
-                    '<dc:language>und</dc:language>',
-                    '<dc:language></dc:language>', ''):
+                    '<dc:language>pol</dc:language>'):
             self.assertEqual(self.fix_language(tag, ENGLISH_TEXT)[0],
                              ['pl'], tag)
+
+    def test_missing_with_polish_text(self):
+        for tag in ('<dc:language>und</dc:language>',
+                    '<dc:language> </dc:language>',
+                    '<dc:language></dc:language>', ''):
+            langs, out = self.fix_language(tag, POLISH_TEXT)
+            self.assertEqual(langs, ['pl'], tag)
+            self.assertIn(': pl', out)
+
+    def test_missing_with_other_text(self):
+        # a book without a language is not taken for a Polish one
+        langs, out = self.fix_language('', ENGLISH_TEXT)
+        self.assertEqual(langs, ['und'])
+        self.assertIn('Setting missing book language to: und', out)
+        langs, out = self.fix_language('<dc:language></dc:language>',
+                                       ENGLISH_TEXT)
+        self.assertEqual(langs, ['und'])
+        self.assertIn('Book language is empty and the text is not Polish',
+                      out)
+
+    def test_no_language_codes_kept_with_other_text(self):
+        for code in ('und', 'zxx', 'mul'):
+            langs, out = self.fix_language(
+                '<dc:language>%s</dc:language>' % code, ENGLISH_TEXT)
+            self.assertEqual(langs, [code])
+            self.assertNotIn('language', out)
 
 
 class QfixLanguageTest(unittest.TestCase):
@@ -471,6 +495,27 @@ class QfixLanguageTest(unittest.TestCase):
         self.assertIn('a banana', xhtml)
         self.assertIn('No hyphenation dictionary for the book language '
                       '"en-US" (calibre not found)', out)
+
+    def test_without_language(self):
+        # an English book without a language: not hyphenated (also with
+        # calibre), single letters ("a") not kept with the next word,
+        # "und" in the metadata
+        self.make_book('', '<p>%s</p><p>a banana</p>' % ENGLISH_TEXT)
+        cdir = make_calibre_dir({'hyph_en_US.dic': DIC % 2},
+                                {'en_US': 'hyph_en_US.dic'})
+        self.addCleanup(shutil.rmtree, cdir)
+        opf, xhtml, out = self.run_qfix(cdir)
+        self.assertIn('<dc:language>und</dc:language>', opf)
+        self.assertNotIn(HYPHEN_MARK, xhtml)
+        self.assertIn('<p>a banana</p>', xhtml)
+        self.assertIn('The language of the book is unknown ("und"). '
+                      'Hyphenating is turned OFF', out)
+
+    def test_polish_without_language(self):
+        self.make_book('', '<p>%s</p><p>w kolorowa</p>' % POLISH_TEXT)
+        opf, xhtml, out = self.run_qfix(None)
+        self.assertIn('<dc:language>pl</dc:language>', opf)
+        self.assertIn('w\u00a0ko%slo%sro%swa' % ((HYPHEN_MARK,) * 3), xhtml)
 
     def test_page_wrapper_before_hidden_div(self):
         # drewnianyrower.com (Wydawnictwo MAG): a hidden div after the wrapper

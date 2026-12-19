@@ -236,8 +236,10 @@ class FixHtmlTocTest(unittest.TestCase):
         self.assertEqual(self.heading('ja'), ['Contents'])
 
     def test_new_toc_heading_without_language(self):
-        self.assertEqual(self.heading(''), ['Spis treści'])
-        self.assertEqual(self.heading('und'), ['Spis treści'])
+        # a book without a language gets "pl" earlier when its text is
+        # Polish; one still without it is not Polish
+        self.assertEqual(self.heading(''), ['Contents'])
+        self.assertEqual(self.heading('und'), ['Contents'])
 
     def title(self, doc_title, book_lang='pl'):
         global NCX
