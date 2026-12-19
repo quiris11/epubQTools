@@ -47,7 +47,8 @@ calibre: wtyczka ma je zawsze, a terminal używa ich wtedy, gdy calibre jest
 zainstalowany na komputerze. calibre nie ma słownika francuskiego, więc książki
 francuskie nie są dzielone. Książka bez języka jest traktowana jak polska tylko
 wtedy, gdy jej tekst wygląda na polski; inaczej dostaje język `und` („nieokreślony”)
-i nie jest dzielona.
+i nie jest dzielona. Send to Kindle zamienia `und` na angielski, więc jeśli
+Kindle dzieli taką książkę sam, to według zasad angielskich.
 
 ### Kindle: książka „po angielsku”, a wyrazy dzielone po polsku
 Gdy epubQTools dzieli wyrazy, usuwa oznaczenie języka książki (`lang`,
