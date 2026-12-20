@@ -1318,6 +1318,41 @@ class FixLinksTest(unittest.TestCase):
         self.assertEqual(n, 0)
         self.assertIn('<a href="toc.xhtml">Prolog</a>', html)
 
+    def fix_outside(self, body, toc_href=None):
+        # the nav document outside the OPF directory (../nav.xhtml),
+        # run from a directory with another name (it got into the link)
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as d:
+            other = os.path.join(d, 'legimi')
+            os.mkdir(other)
+            tree = etree.fromstring(XHTML % body)
+            os.chdir(other)
+            try:
+                n = fix_links_in_tree(
+                    tree, '../nav.xhtml',
+                    {'../nav.xhtml', 'toc.xhtml', 'c.xhtml'},
+                    {'c.xhtml': {'p1'}}.get, toc_href,
+                    os.path.join(d, 'book', 'OEBPS'))
+            finally:
+                os.chdir(cwd)
+        return n, etree.tostring(tree, encoding='unicode')
+
+    def test_links_from_file_outside_opf_dir_kept(self):
+        n, html = self.fix_outside(
+            '<a href="OEBPS/toc.xhtml">Spis</a>'
+            '<a href="OEBPS/c.xhtml#p1">1</a><a href="OEBPS/c.xhtml#p2">2</a>',
+            'toc.xhtml')
+        self.assertEqual(n, 1)
+        self.assertIn('<a href="OEBPS/toc.xhtml">Spis</a>'
+                      '<a href="OEBPS/c.xhtml#p1">1</a>'
+                      '<a href="OEBPS/c.xhtml">2</a>', html)
+
+    def test_missing_toc_from_file_outside_opf_dir(self):
+        n, html = self.fix_outside('<a href="OEBPS/Text/toc.xhtml">Spis</a>',
+                                   'toc.xhtml')
+        self.assertEqual(n, 1)
+        self.assertIn('<a href="OEBPS/toc.xhtml">Spis</a>', html)
+
     def test_missing_fragment_removed(self):
         n, html = self.fix('<a href="b.xhtml#y">1</a><a href="b.xhtml#z">2</a>'
                            '<a href="#x">3</a><a href="#q">4</a>')

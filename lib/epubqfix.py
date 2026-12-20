@@ -3903,7 +3903,8 @@ TOC_FILE_NAME = re.compile(r'(?:^|[\W_])(?:toc|contents|spis)(?:[\W_\d]|$)',
                            re.I)
 
 
-def fix_links_in_tree(xhtree, file_href, hrefs, ids_of, toc_href=None):
+def fix_links_in_tree(xhtree, file_href, hrefs, ids_of, toc_href=None,
+                      opf_dir=None):
     """Fix links of the file file_href (path relative to the OPF):
     - add http:// to links starting with "www." (not files of the book),
     - remove a date in parentheses after a URL ("http://... (18.03.2012)"),
@@ -3912,7 +3913,9 @@ def fix_links_in_tree(xhtree, file_href, hrefs, ids_of, toc_href=None):
       a toc.xhtml lost in a conversion) to the HTML TOC toc_href,
     - remove fragments missing in the target files.
     hrefs are the paths of the book files, ids_of(href) returns the ids of
-    an XHTML file of the book (None for other files).
+    an XHTML file of the book (None for other files). opf_dir is the OPF
+    directory: links from a file outside it (e.g. ../nav.xhtml) going back
+    into it (OEBPS/toc.xhtml) are then found among hrefs.
     Return the number of fixed links."""
     deltag = 'epubqtoolsdelme'  # bogus temporary tag
     fixed = 0
@@ -3925,7 +3928,8 @@ def fix_links_in_tree(xhtree, file_href, hrefs, ids_of, toc_href=None):
                 fixed += 1
             continue
         path, _, frag = href.partition('#')
-        target = resolve_href(file_href, path) if path else file_href
+        target = (resolve_href(file_href, path, opf_dir) if path
+                  else file_href)
         if path and target not in hrefs:
             text = re.sub('[\u00ad\u200b\u2060]', '',
                           ''.join(a.itertext())).strip()
@@ -3934,8 +3938,12 @@ def fix_links_in_tree(xhtree, file_href, hrefs, ids_of, toc_href=None):
                 fixed += 1
             elif toc_href and TOC_FILE_NAME.search(posixpath.basename(
                     posixpath.splitext(target)[0])):
-                a.set('href', posixpath.relpath(
-                    toc_href, posixpath.dirname(file_href) or '.'))
+                # not posixpath.relpath: from a file outside the OPF
+                # directory it would put the name of the current
+                # directory into the link
+                a.set('href', relative_href(
+                    toc_href, posixpath.dirname(file_href),
+                    opf_dir or os.sep + 'opf'))
                 fixed += 1
             elif href == text:
                 # keep an anchor with an id, only without the link
@@ -3978,7 +3986,8 @@ def fix_links(opftree, rootepubdir):
             toc_href = path
             break
     for href, tree in trees.items():
-        fixed = fix_links_in_tree(tree, href, hrefs, ids.get, toc_href)
+        fixed = fix_links_in_tree(tree, href, hrefs, ids.get, toc_href,
+                                  rootepubdir)
         if not fixed:
             continue
         print('* Fixed %d broken links in "%s"' % (fixed, href))
