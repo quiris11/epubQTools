@@ -449,7 +449,13 @@ The environment variable `NO_COLOR` turns the colors off.
 
 ### Extra tools (optional)
 * **EpubCheck** (`-p`) - the official EPUB checker, needs Java. Put its zip file
-  (not unpacked) into the tools folder.
+  (not unpacked) into the tools folder. Messages already analysed and found
+  harmless (most often mistakes of the publisher's file that readers don't
+  mind) are yellow instead of red and get a short explanation under them
+  (`= known: ...`), and the summary of the book says whether all its
+  messages are known. The list is in
+  [lib/resources/epubcheck_known.txt](lib/resources/epubcheck_known.txt) -
+  if you think an explanation is wrong, please open an issue.
 * **kindlegen** (`-k`) - converts the fixed books to MOBI for old Kindles. Put
   the program into the tools folder (it is also found when it is installed in
   the system).

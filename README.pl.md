@@ -450,7 +450,13 @@ kolorów. Kolory wyłącza zmienna środowiskowa `NO_COLOR`.
 
 ### Dodatkowe narzędzia (nieobowiązkowe)
 * **EpubCheck** (`-p`) – oficjalny program do sprawdzania EPUB, wymaga Javy.
-  Jego plik zip (nierozpakowany) umieść w katalogu narzędzi.
+  Jego plik zip (nierozpakowany) umieść w katalogu narzędzi. Komunikaty już
+  przeanalizowane i uznane za nieszkodliwe (najczęściej błędy w pliku wydawcy,
+  które czytnikom nie przeszkadzają) są żółte zamiast czerwonych i mają pod
+  spodem krótkie wyjaśnienie (`= known: ...`), a podsumowanie książki mówi,
+  czy wszystkie jej komunikaty są znane. Lista jest w
+  [lib/resources/epubcheck_known.txt](lib/resources/epubcheck_known.txt) –
+  jeśli uważasz, że któreś wyjaśnienie jest błędne, zgłoś to (issue).
 * **kindlegen** (`-k`) – zamienia poprawione książki na MOBI dla starszych
   Kindle. Sam program umieść w katalogu narzędzi (jest też znajdowany, gdy jest
   zainstalowany w systemie).
