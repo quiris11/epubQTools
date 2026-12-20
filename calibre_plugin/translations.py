@@ -165,6 +165,24 @@ POLISH = {
     # config.py: settings window
     'Hyphenation': 'Dzielenie wyrazów',
     'Hyphenate words': 'Dziel wyrazy',
+    'Shortest part of a hyphenated word:':
+    'Najkrótszy kawałek dzielonego wyrazu:',
+    'How many letters at least stay at the end of a line before the '
+    'hyphen and how many go to the beginning of the next line. E.g. with '
+    '3 letters at the beginning of the next line “tylko” is not divided '
+    'into “tyl-” and “ko”; with 3 letters on both sides “sobie” is not '
+    'divided into “so-” and “bie” either.':
+    'Ile liter co najmniej zostaje na końcu wiersza przed łącznikiem i ile '
+    'przechodzi na początek następnego wiersza. Np. przy 3 literach na '
+    'początku następnego wiersza „tylko” nie zostanie podzielone na „tyl-” '
+    'i „ko”; przy 3 literach po obu stronach także „sobie” nie zostanie '
+    'podzielone na „so-” i „bie”.',
+    'at the end of a line:': 'na końcu wiersza:',
+    'at the beginning of the next line:': 'na początku następnego wiersza:',
+    '2 letters (default)': '2 litery (domyślnie)',
+    '3 letters': '3 litery',
+    '4 letters': '4 litery',
+    '5 letters': '5 liter',
     'Text appearance': 'Wygląd tekstu',
     'Add a CSS reset': 'Dołącz reset CSS',
     'Without this option a hyphenated book gets only the CSS “hyphens: '

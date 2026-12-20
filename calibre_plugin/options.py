@@ -15,9 +15,16 @@ ALIGN_JUSTIFY = 'justify'           # "text-align: left" -> justify (as -e)
 ALIGN_LEFT = 'left'                 # "text-align: justify" -> left (--left)
 ALIGN_KEEP = 'keep'                 # no change (--skip-justify)
 
+# the shortest part of a hyphenated word that can be chosen (as
+# --hyphen-min in the terminal, lib/hyphenation.py HYPHEN_MIN_RANGE)
+HYPHEN_MIN_CHOICES = (2, 3, 4, 5)
+
 # the defaults give the same result as -c -e in the terminal
 DEFAULTS = {
     'hyphenate': True,              # -s turns it off
+    'hyphen_min_left': 2,           # --hyphen-min L/R: letters at the end
+    'hyphen_min_right': 2,          # of a line / at the beginning of the
+                                    # next one (only with hyphenate)
     'reset_css': False,             # off as -c; on without -c
     'align': ALIGN_JUSTIFY,
     'remove_colors': False,         # --remove-colors (only with alignment)
@@ -51,6 +58,10 @@ def with_defaults(settings):
         if margin is not None and margin < 0:
             margin = None
     result['book_margin'] = margin
+    for key in ('hyphen_min_left', 'hyphen_min_right'):
+        value = result[key]
+        if isinstance(value, bool) or value not in HYPHEN_MIN_CHOICES:
+            result[key] = DEFAULTS[key]
     return result
 
 
@@ -71,6 +82,7 @@ def qfix_options(settings):
                         else str(s['book_margin'])),
         'skip_pages': not s['page_list'],
         'pages': None,              # set for every book by fix_books
+        'hyphen_min': (s['hyphen_min_left'], s['hyphen_min_right']),
     }
 
 

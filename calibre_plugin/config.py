@@ -7,15 +7,16 @@
 """Settings window of the plugin (Preferences > Plugins > Customize, or
 the menu of the toolbar button)."""
 
-from qt.core import (QButtonGroup, QCheckBox, QComboBox, QGroupBox,
-                     QHBoxLayout, QLabel, QPoint, QPushButton, QRadioButton,
-                     QSpinBox, Qt, QTimer, QVBoxLayout, QWidget)
+from qt.core import (QButtonGroup, QCheckBox, QComboBox, QGridLayout,
+                     QGroupBox, QHBoxLayout, QLabel, QPoint, QPushButton,
+                     QRadioButton, QSpinBox, Qt, QTimer, QVBoxLayout,
+                     QWidget)
 
 from calibre.utils.config import JSONConfig
 
 from .kfx import SETUP_SCRIPT, needs_linux_setup
 from .options import (ALIGN_JUSTIFY, ALIGN_KEEP, ALIGN_LEFT, DEFAULTS,
-                      KINDLE_SITES, with_defaults)
+                      HYPHEN_MIN_CHOICES, KINDLE_SITES, with_defaults)
 from .options import kindle_site as valid_kindle_site
 from .translations import tr
 
@@ -71,6 +72,40 @@ class ConfigWidget(QWidget):
         bl = QVBoxLayout(box)
         self.hyphenate = QCheckBox(tr('Hyphenate words'), box)
         bl.addWidget(self.hyphenate)
+        # the shortest part of a hyphenated word (--hyphen-min L/R)
+        self.hyphen_min_label = QLabel(
+            tr('Shortest part of a hyphenated word:'), box)
+        self.hyphen_min_label.setToolTip(tr(
+            'How many letters at least stay at the end of a line before '
+            'the hyphen and how many go to the beginning of the next '
+            'line. E.g. with 3 letters at the beginning of the next line '
+            '“tylko” is not divided into “tyl-” and “ko”; with 3 letters '
+            'on both sides “sobie” is not divided into “so-” and “bie” '
+            'either.'))
+        bl.addWidget(self.hyphen_min_label)
+        grid = QGridLayout()
+        grid.setContentsMargins(20, 0, 0, 0)
+        names = dict(zip(HYPHEN_MIN_CHOICES, (
+            tr('2 letters (default)'), tr('3 letters'), tr('4 letters'),
+            tr('5 letters'))))
+        self.hyphen_min = {}
+        for n, (key, text) in enumerate((
+                ('hyphen_min_left', tr('at the end of a line:')),
+                ('hyphen_min_right',
+                 tr('at the beginning of the next line:')))):
+            label = QLabel(text, box)
+            combo = QComboBox(box)
+            for value in HYPHEN_MIN_CHOICES:
+                combo.addItem(names[value], value)
+            label.setBuddy(combo)
+            label.setToolTip(self.hyphen_min_label.toolTip())
+            combo.setToolTip(self.hyphen_min_label.toolTip())
+            grid.addWidget(label, n, 0)
+            grid.addWidget(combo, n, 1)
+            self.hyphen_min[key] = (label, combo)
+        grid.setColumnStretch(2, 1)
+        bl.addLayout(grid)
+        self.hyphenate.toggled.connect(self.update_hyphen_min)
         layout.addWidget(box)
 
         box = QGroupBox(tr('Text appearance'), self)
@@ -235,6 +270,9 @@ class ConfigWidget(QWidget):
     def show_settings(self, settings):
         s = with_defaults(settings)
         self.hyphenate.setChecked(s['hyphenate'])
+        for key, (label, combo) in self.hyphen_min.items():
+            combo.setCurrentIndex(combo.findData(s[key]))
+        self.update_hyphen_min()
         self.reset_css.setChecked(s['reset_css'])
         self.align_buttons[s['align']].setChecked(True)
         self.remove_colors.setChecked(s['remove_colors'])
@@ -248,6 +286,14 @@ class ConfigWidget(QWidget):
         self.description_pages.setEnabled(s['page_list'])
         self.make_kfx.setChecked(s['make_kfx'])
 
+    def update_hyphen_min(self):
+        """The shortest parts only when the words are hyphenated."""
+        on = self.hyphenate.isChecked()
+        self.hyphen_min_label.setEnabled(on)
+        for label, combo in self.hyphen_min.values():
+            label.setEnabled(on)
+            combo.setEnabled(on)
+
     def update_margin(self):
         """The margin only with the CSS reset (qfix writes it there)."""
         reset = self.reset_css.isChecked()
@@ -259,6 +305,10 @@ class ConfigWidget(QWidget):
                      if button.isChecked())
         return with_defaults({
             'hyphenate': self.hyphenate.isChecked(),
+            'hyphen_min_left': self.hyphen_min['hyphen_min_left'][1]
+            .currentData(),
+            'hyphen_min_right': self.hyphen_min['hyphen_min_right'][1]
+            .currentData(),
             'reset_css': self.reset_css.isChecked(),
             'align': align,
             'remove_colors': self.remove_colors.isChecked(),
