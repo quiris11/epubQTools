@@ -142,6 +142,7 @@ class TestOptions(unittest.TestCase):
         self.assertEqual(o['del_fonts'], False)
         self.assertIsNone(o['html_margin'])
         self.assertEqual(o['fix_container_only'], False)
+        self.assertEqual(o['hyphen_min'], (2, 2))       # no --hyphen-min
 
     def test_names_are_arguments_of_qfix(self):
         params = list(inspect.signature(epubqfix._qfix).parameters)
@@ -161,6 +162,10 @@ class TestOptions(unittest.TestCase):
             (True, False, False, True, True, True, '15', True))
         o = options.qfix_options({'align': options.ALIGN_KEEP})
         self.assertEqual((o['arg_justify'], o['arg_left']), (False, False))
+        for left, right in ((2, 3), (3, 3), (5, 2)):
+            o = options.qfix_options({'hyphen_min_left': left,
+                                      'hyphen_min_right': right})
+            self.assertEqual(o['hyphen_min'], (left, right))
 
     def test_kindle_site(self):
         self.assertEqual(options.kindle_site('amazon.de'), 'amazon.de')
@@ -187,8 +192,17 @@ class TestOptions(unittest.TestCase):
 
     def test_wrong_values(self):
         s = options.with_defaults({'align': 'center', 'book_margin': 'x',
-                                   'unknown': 1})
+                                   'unknown': 1, 'hyphen_min_left': 6,
+                                   'hyphen_min_right': '3'})
         self.assertEqual(s, options.DEFAULTS)
+        for wrong in (1, 6, 0, -2, '3', None, True, [3]):
+            s = options.with_defaults({'hyphen_min_left': wrong,
+                                       'hyphen_min_right': wrong})
+            self.assertEqual((s['hyphen_min_left'], s['hyphen_min_right']),
+                             (2, 2), wrong)
+        # settings of an older plugin, without the shortest parts
+        self.assertEqual(options.qfix_options({'hyphenate': True})
+                         ['hyphen_min'], (2, 2))
         self.assertIsNone(options.with_defaults({'book_margin': -3})
                           ['book_margin'])
         self.assertEqual(options.with_defaults({'book_margin': '7'})
@@ -907,6 +921,12 @@ class TestTranslations(unittest.TestCase):
         self.assertEqual(tr('No change', 'en'), 'No change')
         self.assertEqual(tr('No change', 'de'), 'No change')
         self.assertEqual(tr('Not translated', 'pl'), 'Not translated')
+        # the numbers of letters: Polish words per number, not a suffix
+        for en, pl in (('2 letters (default)', '2 litery (domyślnie)'),
+                       ('3 letters', '3 litery'), ('4 letters', '4 litery'),
+                       ('5 letters', '5 liter')):
+            self.assertEqual(tr(en, 'pl'), pl)
+            self.assertEqual(tr(en, 'en'), en)
         try:
             from calibre.utils.localization import get_lang
             expected = get_lang()       # in calibre: its language

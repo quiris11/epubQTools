@@ -181,7 +181,7 @@ class CommandLineTest(unittest.TestCase):
                     title, ' id="%s"' % creator_id if creator_id else '',
                     creator, extra))
 
-    def make_full_epub(self, name, title, creator):
+    def make_full_epub(self, name, title, creator, text='Tekst.'):
         """A book qfix (-e) accepts: a nav document and one chapter."""
         page = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://'
                 'www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/'
@@ -209,7 +209,7 @@ class CommandLineTest(unittest.TestCase):
             z.writestr('nav.xhtml', page % (title, (
                 '<nav epub:type="toc"><ol><li><a href="c1.xhtml">%s</a>'
                 '</li></ol></nav>' % title)))
-            z.writestr('c1.xhtml', page % (title, '<p>Tekst.</p>'))
+            z.writestr('c1.xhtml', page % (title, '<p>%s</p>' % text))
 
     def test_individual_rename_then_later_steps_use_new_name(self):
         self.make_full_epub('y.epub', 'Tytuł', 'Autor')
@@ -429,6 +429,51 @@ class CommandLineTest(unittest.TestCase):
             shutil.rmtree(os.path.join(self.dir, 'one'))
             shutil.rmtree(os.path.join(self.dir, 'two'))
         self.assertIn(os.path.join('MOH', 'Ktoś - Inny_moh.epub'), one[2])
+
+    def fixed_chapter(self, folder, name):
+        with zipfile.ZipFile(os.path.join(folder, 'MOH',
+                                          name + '_moh.epub')) as z:
+            return z.read('c1.xhtml').decode('utf-8').replace('\u00ad', '-')
+
+    def test_hyphen_min(self):
+        self.make_full_epub('y.epub', 'Tytuł', 'Autor',
+                            'Tylko sobie kolorowa.')
+        for args, text, log in (
+                ([], 'Tyl-ko so-bie ko-lo-ro-wa.', False),
+                (['--hyphen-min', '2/2'], 'Tyl-ko so-bie ko-lo-ro-wa.',
+                 False),
+                (['--hyphen-min', '2/3'], 'Tylko so-bie ko-lo-rowa.', True),
+                (['--hyphen-min', '3/3'], 'Tylko sobie kolo-rowa.', True),
+                (['--hyphen-min', '5/5', '-j', '2'], 'Tylko sobie kolorowa.',
+                 True)):
+            result = self.run_eqt('-e', '-f', '-v', *(args + [self.dir]))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(text, self.fixed_chapter(self.dir, 'y'), args)
+            if log:
+                self.assertIn('* Hyphenation minimum: ' + args[1],
+                              result.stdout)
+            else:
+                self.assertNotIn('* Hyphenation minimum', result.stdout)
+
+    def test_hyphen_min_wrong(self):
+        for value in ('1/3', '2/6', '2-3', '3', 'x'):
+            result = self.run_eqt('-e', '--hyphen-min', value, self.dir)
+            self.assertEqual(result.returncode, 2, value)
+            self.assertIn('"%s" is not two numbers from 2 to 5' % value,
+                          result.stderr)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, 'MOH')))
+
+    def test_hyphen_min_ignored(self):
+        result = self.run_eqt('-n', '--hyphen-min', '2/3', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('! WARNING! --hyphen-min was ignored because it works '
+                      'only with -e.', result.stdout)
+        self.make_full_epub('y.epub', 'Tytuł', 'Autor', 'Tylko sobie.')
+        result = self.run_eqt('-e', '-s', '--hyphen-min', '3/3', self.dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('! WARNING! --hyphen-min was ignored because the books '
+                      'are not hyphenated (-s).', result.stdout)
+        self.assertIn('Tylko sobie.', self.fixed_chapter(self.dir, 'y'))
 
     def test_jobs_without_number_before_directory(self):
         result = self.run_eqt('-ej', self.dir)

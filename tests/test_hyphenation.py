@@ -21,7 +21,8 @@ from lib.epubqfix import (hyphenate_and_fix_conjunctions, qfix, HYPHEN_MARK,
                           fix_various_opf_problems,
                           keep_single_letters_with_next_word)
 from lib.hyphenation import (dictionary_name, hyphenator_for, language_parts,
-                             looks_polish, primary_language, WORD_RE)
+                             looks_polish, parse_hyphen_min,
+                             primary_language, WORD_RE)
 
 LOCALES = {'de': 'hyph_de_DE.dic', 'de_AT': 'hyph_de_AT.dic',
            'en_AU': 'hyph_en_GB.dic', 'en_GB': 'hyph_en_GB.dic',
@@ -87,6 +88,44 @@ class LanguageCodesTest(unittest.TestCase):
         self.assertEqual(WORD_RE.findall('a, b'), ['a', ',', ' ', 'b'])
 
 
+class HyphenMinTest(unittest.TestCase):
+
+    def test_polish(self):
+        words = ('tylko', 'sobie', 'kolorowa', 'nieprawdopodobnie')
+        for hyphen_min, expected in (
+                (None, 'tyl-ko so-bie ko-lo-ro-wa nie-praw-do-po-dob-nie'),
+                ((2, 2), 'tyl-ko so-bie ko-lo-ro-wa nie-praw-do-po-dob-nie'),
+                ((2, 3), 'tylko so-bie ko-lo-rowa nie-praw-do-po-dob-nie'),
+                ((3, 3), 'tylko sobie kolo-rowa nie-praw-do-po-dob-nie'),
+                ((5, 5), 'tylko sobie kolorowa niepraw-do-po-dobnie')):
+            h, name = hyphenator_for('pl', hyphen_min)
+            self.assertEqual(name, 'hyph_pl_PL.dic')
+            self.assertEqual(' '.join(h.inserted(w, '-') for w in words),
+                             expected, hyphen_min)
+
+    def test_shared_dictionary_not_changed(self):
+        polish = hyphenation.polish_hyphenator()
+        self.assertIs(hyphenator_for('pl', (2, 2))[0], polish)
+        h = hyphenator_for('pl', (3, 4))[0]
+        self.assertIsNot(h, polish)
+        self.assertEqual((h.left, h.right), (3, 4))
+        self.assertEqual((polish.left, polish.right), (2, 2))
+        self.assertEqual(hyphenator_for('pl')[0].inserted('tylko', '-'),
+                         'tyl-ko')
+
+    def test_no_dictionary(self):
+        self.assertEqual(hyphenator_for('und', (3, 3)), (None, 'no language'))
+        self.assertIsNone(hyphenation.with_hyphen_min(None, (3, 3)))
+
+    def test_parse(self):
+        for text, value in (('2/3', (2, 3)), ('5/2', (5, 2)),
+                            (' 3 / 3 ', (3, 3))):
+            self.assertEqual(parse_hyphen_min(text), value)
+        for text in ('1/3', '2/6', '0/0', '2', '23', '2-3', '2/3/4', 'a/b',
+                     '', None, '2.5/3'):
+            self.assertIsNone(parse_hyphen_min(text), text)
+
+
 class LooksPolishTest(unittest.TestCase):
 
     def test_polish(self):
@@ -120,6 +159,21 @@ class CalibreDictionariesTest(unittest.TestCase):
         self.assertEqual(h.inserted('banana', '-'), 'ba-nana')  # right 3
         h, name = hyphenator_for('en-GB')
         self.assertEqual(h.inserted('banana', '-'), 'ba-na-na')  # right 1
+
+    def test_shortest_parts_not_shorter_than_in_dictionary(self):
+        # en_US has 3 letters at the end, en_GB 1 (as "ba-na-na" shows)
+        for code, hyphen_min, word in (
+                ('en', (2, 2), 'ba-nana'),      # the dictionary keeps 3
+                ('en', (3, 2), 'banana'),
+                ('en-GB', (2, 2), 'ba-na-na'),
+                ('en-GB', (2, 3), 'ba-nana'),
+                ('en-GB', (4, 2), 'bana-na')):
+            h, name = hyphenator_for(code, hyphen_min)
+            self.assertEqual(h.inserted('banana', '-'), word,
+                             (code, hyphen_min))
+        # the dictionary kept by the cache is not changed
+        self.assertEqual(hyphenator_for('en-GB')[0].inserted('banana', '-'),
+                         'ba-na-na')
 
     def test_no_dictionary(self):
         self.assertEqual(hyphenator_for('fr'),
