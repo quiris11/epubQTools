@@ -20,6 +20,7 @@ from datetime import datetime
 from lib import parallel
 from lib.epubchecker import JAVA_OPTIONS_AT_ONCE
 from lib.epubchecker import epubchecker
+from lib.epubchecker import is_known_line
 from lib.epubqcheck import qcheck
 from lib.epubqcheck import find_opf
 from lib.epubqfix import qfix
@@ -305,6 +306,9 @@ def line_kind(line, qcheck_mode=False):
         return 'header'
     if line.startswith(BOOK_PREFIX):
         return 'book'
+    if is_known_line(s):
+        # -p: problems already analysed and found harmless
+        return 'warning'
     if (('WARNING!' in s or s.startswith('WARNING(')) and
             'CRITICAL!' not in s and 'ERROR!' not in s and
             'FAILED' not in s):

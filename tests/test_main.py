@@ -15,6 +15,33 @@ import zipfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def fake_epubcheck_tools(test):
+    """A tools folder (removed after the test) with an EpubCheck ZIP and
+    a fake java: for the books named bad* it prints an unknown error and
+    a known one, for known* only a known one, and writes its arguments
+    to java-args.txt."""
+    tools = tempfile.mkdtemp(prefix='eqt-tools-')
+    test.addCleanup(shutil.rmtree, tools)
+    with zipfile.ZipFile(os.path.join(tools, 'epubcheck-5.4.0.zip'),
+                         'w') as z:
+        z.writestr('epubcheck-5.4.0/epubcheck.jar', '')
+    java = os.path.join(tools, 'java')
+    with open(java, 'w') as f:
+        f.write('#!%s\nimport os, sys\nargs = sys.argv[1:]\n'
+                'with open(os.path.join(%r, "java-args.txt"), "a") as f:\n'
+                '    f.write(" ".join(args[:-1]) + "\\n")\n'
+                'name = os.path.basename(args[-1])\n'
+                'if name.startswith("bad"):\n'
+                '    sys.stderr.write("ERROR(RSC-001): " + args[-1] + '
+                '"\\n")\n'
+                'if name.startswith(("bad", "known")):\n'
+                '    sys.stderr.write("ERROR(RSC-005): " + args[-1] + '
+                '"/a.html(1,2): attribute \\"role\\" not allowed '
+                'here\\n")\n' % (sys.executable, tools))
+    os.chmod(java, 0o755)
+    return tools
+
+
 class CommandLineTest(unittest.TestCase):
 
     def setUp(self):
@@ -494,22 +521,8 @@ class CommandLineTest(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == 'win32', 'the fake java is a script')
     def test_jobs_epubcheck_same_as_one_at_a_time(self):
-        """-p with a fake java (prints an error for the books named bad*,
-        writes its arguments to java-args.txt) and an EpubCheck ZIP."""
-        tools = tempfile.mkdtemp(prefix='eqt-tools-')
-        self.addCleanup(shutil.rmtree, tools)
-        with zipfile.ZipFile(os.path.join(tools, 'epubcheck-5.4.0.zip'),
-                             'w') as z:
-            z.writestr('epubcheck-5.4.0/epubcheck.jar', '')
-        java = os.path.join(tools, 'java')
-        with open(java, 'w') as f:
-            f.write('#!%s\nimport os, sys\nargs = sys.argv[1:]\n'
-                    'with open(os.path.join(%r, "java-args.txt"), "a") as f:\n'
-                    '    f.write(" ".join(args[:-1]) + "\\n")\n'
-                    'if os.path.basename(args[-1]).startswith("bad"):\n'
-                    '    sys.stderr.write("ERROR(RSC-001): " + args[-1] + '
-                    '"\\n")\n' % (sys.executable, tools))
-        os.chmod(java, 0o755)
+        """-p with a fake java (see fake_epubcheck_tools)."""
+        tools = fake_epubcheck_tools(self)
         self.make_epub('bad.epub', 'T', 'A')
         self.make_epub('y.epub', 'T', 'A')
         env = dict(os.environ, PATH=tools + os.pathsep + os.environ['PATH'])
@@ -522,8 +535,12 @@ class CommandLineTest(unittest.TestCase):
         finally:
             self.run_eqt = run_eqt
         self.assertEqual(one, two)
-        self.assertIn('bad.epub: PROBLEMS FOUND...\nDetails:\n'
-                      'ERROR(RSC-001): X%sbad.epub' % os.sep, one[0])
+        self.assertIn('bad.epub: PROBLEMS FOUND (2, 1 not known - check it)'
+                      '...\nDetails:\nERROR(RSC-001): X%sbad.epub' % os.sep,
+                      one[0])
+        # a message already analysed: its explanation under it
+        self.assertIn('role\" not allowed here\n  = known: an EPUB 3 mark',
+                      one[0])
         self.assertIn('y.epub: OK!', one[0])
         with open(os.path.join(tools, 'java-args.txt')) as f:
             calls = f.read().splitlines()
@@ -549,10 +566,12 @@ class TerminalColorsTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.dir)
 
-    def run_in_terminal(self, *args):
+    def run_in_terminal(self, *args, path=None):
         import pty
         master, slave = pty.openpty()
         env = dict(os.environ, TERM='xterm')
+        if path:
+            env['PATH'] = path + os.pathsep + env['PATH']
         env.pop('NO_COLOR', None)
         proc = subprocess.Popen([sys.executable, REPO] + list(args),
                                 stdout=slave, stderr=slave, cwd=self.dir,
@@ -599,6 +618,23 @@ class TerminalColorsTest(unittest.TestCase):
                       out)
         self.assertIn('\033[31m* CSS ERROR! Problem in "s.css" (line 2)', out)
         self.assertIn('\033[33m* HTML cover is NOT defined.', out)
+
+    @unittest.skipIf(sys.platform == 'win32', 'the fake java is a script')
+    def test_known_epubcheck_messages_yellow(self):
+        tools = fake_epubcheck_tools(self)
+        for name in ('bad.epub', 'known.epub'):
+            with zipfile.ZipFile(os.path.join(self.dir, name), 'w') as z:
+                z.writestr('mimetype', 'application/epub+zip')
+        out = self.run_in_terminal('--tools', tools, '-p', self.dir,
+                                   path=tools)
+        red, yellow = '\033[31m', '\033[33m'
+        self.assertIn(red + 'bad.epub: PROBLEMS FOUND (2, 1 not known', out)
+        self.assertIn(red + 'ERROR(RSC-001): ', out)
+        self.assertIn(yellow + 'known.epub: PROBLEMS FOUND (1, all known '
+                      'and harmless)...', out)
+        # the known message is yellow also in a book with unknown ones
+        self.assertEqual(out.count(yellow + 'ERROR(RSC-005): '), 2)
+        self.assertNotIn(red + 'ERROR(RSC-005): ', out)
 
 
 if __name__ == '__main__':

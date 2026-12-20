@@ -1,0 +1,26 @@
+# EpubCheck messages already analysed and found harmless (option -p).
+# epubQTools still prints them, with "= known: <explanation>" under them,
+# and the line of the book says whether all its messages are known.
+# As far as we know they come from the files of the publishers (often made
+# with calibre or Word), not from epubQTools. If you think an explanation
+# is wrong, please open an issue: https://github.com/quiris11/epubQTools/issues
+#
+# Every entry: a line with the code of the message and a part of its text,
+# then the explanation on the next lines, indented. Lines starting with "#"
+# and empty lines are skipped.
+
+RSC-005 attribute "role" not allowed here
+    an EPUB 3 mark (e.g. role="doc-noteref" on a note link) in an EPUB 2
+    book; readers ignore it or use it (epubQTools finds notes by it), so it
+    is kept
+
+RSC-005 element "img" not allowed here
+    an image where the rules of the book do not allow it (e.g. right in
+    <body> of an EPUB 2 book, outside a paragraph); readers show it
+
+RSC-005 element "figure" not allowed here
+    an EPUB 3 (HTML5) element in an EPUB 2 book; readers show what is in it
+
+RSC-005 element "div" not allowed here
+    a block (<div>) inside a paragraph or a line element (e.g. <span>);
+    readers show it
