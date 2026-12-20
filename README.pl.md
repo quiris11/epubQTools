@@ -38,6 +38,23 @@ Można z niego korzystać na dwa sposoby:
 Wyrazy są dzielone według zasad języka książki. Można to wyłączyć: we wtyczce
 ustawieniem „Dziel wyrazy”, w terminalu opcją `-s`.
 
+Domyślnie na końcu wiersza przed łącznikiem zostają co najmniej 2 litery
+i co najmniej 2 przechodzą na początek następnego wiersza. Można zażądać
+dłuższych kawałków, od 2 do 5 liter z każdej strony: we wtyczce ustawieniem
+„Najkrótszy kawałek dzielonego wyrazu”, w terminalu opcją `--hyphen-min`.
+Na przykład przy 3 literach na początku następnego wiersza „tylko” nie jest
+już dzielone na „tyl-” i „ko”:
+
+```
+2 litery (domyślnie)     3 litery
+... a nie tyl-           ... a nie
+ko to ...                tylko to ...
+```
+
+Dzielonych wyrazów jest mniej, więc odstępy w wyjustowanym tekście mogą być
+szersze. Słownik, który sam ma dłuższe kawałki, zachowuje je: ustawienie może
+kawałki wydłużyć, nigdy skrócić.
+
 Nagłówki (h1, h2, h3…) i tekst wyśrodkowany (np. dedykacja, motto) nie są
 dzielone, a ich miękkie łączniki są usuwane: nagłówek jest krótki i podzielony
 w nim wyraz wygląda jak błąd, a tekst wyśrodkowany i tak ma oba brzegi nierówne.
@@ -324,6 +341,7 @@ doinstalowanie `uidmap` (`sudo apt install uidmap`).
 | Ustawienie | Domyślnie | Co robi |
 |---|---|---|
 | Dziel wyrazy | tak | Dzieli wyrazy w języku książki. Wyłączone: epubQTools nie dzieli wyrazów. |
+| Najkrótszy kawałek dzielonego wyrazu | 2 litery, 2 litery | Ile liter co najmniej zostaje *na końcu wiersza* przed łącznikiem i ile przechodzi *na początek następnego wiersza*, od 2 do 5. Zob. [Dzielenie wyrazów](#dzielenie-wyrazów). Działa tylko z „Dziel wyrazy”. |
 | Dołącz reset CSS | nie | Dodaje do każdej strony książki mały plik stylów: te same małe marginesy (5 pt) wokół tekstu, akapity bez lewego i prawego marginesu i w zwykłej wielkości, jeden font w całym tekście. Przydaje się, gdy książka wygląda inaczej w każdym czytniku. Bez tego książka zachowuje swój wygląd. |
 | Wyrównanie tekstu | Wyjustuj tekst wyrównany do lewej | *Wyjustuj tekst wyrównany do lewej*: tekst dostaje równy prawy brzeg. *Wyrównaj do lewej tekst wyjustowany*: odwrotnie, prawy brzeg jest nierówny. *Bez zmian*: wyrównanie zostaje takie jak w książce. |
 | Usuń kolory | nie | Usuwa kolory tekstu i tła, żeby książka wyglądała tak samo na czytnikach czarno-białych i w trybie nocnym. Działa tylko wtedy, gdy wyrównanie nie jest „Bez zmian”. |
@@ -397,6 +415,7 @@ w [ustawieniach wtyczki](#ustawienia).
 | Opcja | Co robi |
 |---|---|
 | `-s` | Nie dzieli wyrazów. |
+| `--hyphen-min L/R` | Najkrótszy kawałek dzielonego wyrazu: L liter na końcu wiersza, R liter na początku następnego, od 2 do 5 (domyślnie `2/2`), np. `--hyphen-min 2/3`. Nie działa z `-s`. |
 | `-c` | Nie dodaje resetu CSS (książka zachowuje swój wygląd). |
 | `--skip-justify` | Zostawia wyrównanie tekstu takie jak w książce (zwykle tekst wyrównany do lewej jest justowany). |
 | `--left` | Wyrównuje do lewej tekst wyjustowany (wersja próbna). |

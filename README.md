@@ -36,6 +36,23 @@ You can use it in two ways:
 Words are hyphenated by the rules of the book's language. You can turn it off:
 the "Hyphenate words" setting in the plugin, `-s` in the terminal.
 
+By default at least 2 letters stay at the end of a line before the hyphen and
+at least 2 go to the beginning of the next line. You can ask for longer parts,
+from 2 to 5 letters on each side: the "Shortest part of a hyphenated word"
+setting in the plugin, `--hyphen-min` in the terminal. For example with 3
+letters at the beginning of the next line, "tylko" is no longer split into
+"tyl-" and "ko":
+
+```
+2 letters (default)      3 letters
+... a nie tyl-           ... a nie
+ko to ...                tylko to ...
+```
+
+Fewer words are split, so the spaces in justified text may get wider. A
+dictionary that has longer parts by itself keeps them: the setting can make
+the parts longer, never shorter.
+
 Headings (h1, h2, h3…) and centered text (e.g. a dedication, a motto) are not
 hyphenated, and their soft hyphens are removed: a heading is short and a split
 word in it looks like a mistake, centered text has both edges ragged anyway.
@@ -323,6 +340,7 @@ on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
 | Setting | Default | What it does |
 |---|---|---|
 | Hyphenate words | on | Hyphenates words in the language of the book. Off: words are not hyphenated by epubQTools. |
+| Shortest part of a hyphenated word | 2 letters, 2 letters | How many letters at least stay *at the end of a line* before the hyphen and how many go *to the beginning of the next line*, from 2 to 5. See [Hyphenation](#hyphenation). Works only with “Hyphenate words”. |
 | Add a CSS reset | off | Adds a small style file to every page of the book: the same small margins (5 pt) around the text, paragraphs without left and right margins and in the normal font size, one font for the whole text. Use it when the book looks different in every reader. Without it the book keeps its own look. |
 | Text alignment | Justify text aligned to the left | *Justify text aligned to the left*: the text gets even right edges. *Align justified text to the left*: the other way round, the right edge is uneven. *No change*: the alignment stays as in the book. |
 | Remove colors | off | Removes the colors of the text and the background, so the book looks the same on black-and-white readers and in the night mode. Works only when the alignment is not “No change”. |
@@ -396,6 +414,7 @@ explained in more detail in the [plugin settings](#settings).
 | Option | What it does |
 |---|---|
 | `-s` | Does not hyphenate words. |
+| `--hyphen-min L/R` | The shortest part of a hyphenated word: L letters at the end of a line, R letters at the beginning of the next one, from 2 to 5 (default `2/2`), e.g. `--hyphen-min 2/3`. Not with `-s`. |
 | `-c` | Does not add the CSS reset (the book keeps its own look). |
 | `--skip-justify` | Leaves the text alignment as in the book (normally text aligned to the left gets justified). |
 | `--left` | Aligns justified text to the left (test version). |
