@@ -14,6 +14,7 @@ calibre plugin from the running calibre, in a terminal from calibre
 installed in one of the usual places. Without calibre only Polish books
 are hyphenated."""
 
+import copy
 import json
 import os
 import re
@@ -224,14 +225,52 @@ def calibre_hyphenator(code, hyph_dir=None):
     return _cache[key]
 
 
-def hyphenator_for(code):
+# the shortest part of a hyphenated word that can be chosen: 1 would
+# give "u-lica", above 5 almost no word is hyphenated
+HYPHEN_MIN_DEFAULT = (2, 2)
+HYPHEN_MIN_RANGE = range(2, 6)
+
+
+def parse_hyphen_min(text):
+    """'2/3' -> (2, 3): the shortest part at the end of a line and at the
+    beginning of the next one; None for a wrong text or numbers outside
+    HYPHEN_MIN_RANGE."""
+    m = re.fullmatch(r'\s*(\d+)\s*/\s*(\d+)\s*', text or '')
+    if not m:
+        return None
+    left, right = int(m.group(1)), int(m.group(2))
+    if left not in HYPHEN_MIN_RANGE or right not in HYPHEN_MIN_RANGE:
+        return None
+    return left, right
+
+
+def with_hyphen_min(hyph, hyphen_min):
+    """hyph, or its copy with longer shortest parts: hyphen_min (left,
+    right) can make them longer, never shorter than in the dictionary.
+    The dictionaries are shared (_polish, _cache), so they are not
+    changed."""
+    if hyph is None or not hyphen_min:
+        return hyph
+    left = max(hyph.left, hyphen_min[0])
+    right = max(hyph.right, hyphen_min[1])
+    if (left, right) == (hyph.left, hyph.right):
+        return hyph
+    hyph = copy.copy(hyph)
+    hyph.left, hyph.right = left, right
+    return hyph
+
+
+def hyphenator_for(code, hyphen_min=None):
     """(Hyphenator, dictionary name) for the language of a book; (None,
-    reason) when the language cannot be hyphenated."""
+    reason) when the language cannot be hyphenated. hyphen_min (left,
+    right): the shortest parts of a hyphenated word (see
+    with_hyphen_min)."""
     if is_polish(code):
-        return polish_hyphenator(), POLISH_DIC
+        return with_hyphen_min(polish_hyphenator(), hyphen_min), POLISH_DIC
     if is_no_language(code):
         return None, 'no language'
-    return calibre_hyphenator(code)
+    hyph, name = calibre_hyphenator(code)
+    return with_hyphen_min(hyph, hyphen_min), name
 
 
 def looks_polish(texts):

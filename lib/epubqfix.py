@@ -36,9 +36,9 @@ from .csscheck import (class_rules, fix_missing_semicolons,
                           font_face_families, is_inert_class,
                           remove_class_rules, remove_page_descriptors,
                           remove_src_descriptors)
-from .hyphenation import (POLISH_WORD_RE, WORD_RE, hyphenator_for,
-                          is_no_language, is_polish, looks_polish,
-                          polish_hyphenator, primary_language)
+from .hyphenation import (HYPHEN_MIN_DEFAULT, POLISH_WORD_RE, WORD_RE,
+                          hyphenator_for, is_no_language, is_polish,
+                          looks_polish, polish_hyphenator, primary_language)
 from .resource_data import read_resource
 from .centered import StyleSheets, centered_elements, is_centered_text
 from .beautify_book import beautify_book
@@ -4854,7 +4854,7 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        hidden_divs, hidden_classes,
                        class_styles, thin_space_files, invisible_runs,
                        kindle_leftovers=None, pagebreak_ids=None,
-                       style_sheets=None):
+                       style_sheets=None, hyphen_min=None):
     global qfixerr
     try:
         with open(xhfile, 'r', encoding='utf-8') as content_file:
@@ -4976,7 +4976,7 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                     else frozenset())
         xhtree = hyphenate_and_fix_conjunctions(
             xhtree, HYPHEN_MARK,
-            None if skip_hyph else hyphenator_for(book_lang)[0],
+            None if skip_hyph else hyphenator_for(book_lang, hyphen_min)[0],
             skip_hyph, book_lang, centered)
     xhtree = fix_styles(xhtree)
     if is_xml_ext_fixed:
@@ -5176,7 +5176,8 @@ def fix_not_well_formed_files(opftree, rootepubdir):
 
 
 def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
-                 del_colors, del_fonts, html_margin, skip_pages, pages=None):
+                 del_colors, del_fonts, html_margin, skip_pages, pages=None,
+                 hyphen_min=None):
     global qfixerr
     qfixerr = False
     opf_dir, opf_file_path, is_fixed = find_roots(_tempdir)
@@ -5302,7 +5303,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     # a dictionary for the book language: Polish one of epubQTools or
     # one of calibre (none without calibre)
     if not skip_hyph:
-        book_hyph, dic_name = hyphenator_for(book_lang)
+        book_hyph, dic_name = hyphenator_for(book_lang, hyphen_min)
         if book_hyph is None and is_no_language(book_lang):
             print('* The language of the book is unknown ("%s"). '
                   'Hyphenating is turned OFF...' % book_lang)
@@ -5315,6 +5316,11 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
         elif not is_polish(book_lang):
             print('* Hyphenation dictionary for the book language "%s": %s'
                   % (book_lang, dic_name))
+        if book_hyph is not None and hyphen_min and \
+                tuple(hyphen_min) != HYPHEN_MIN_DEFAULT:
+            # the numbers used: the dictionary may have longer parts
+            print('* Hyphenation minimum: %d/%d' % (book_hyph.left,
+                                                    book_hyph.right))
     is_hyphenated = not skip_hyph
     if _resetmargins:
         print('* Setting custom CSS styles...')
@@ -5358,7 +5364,7 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
                            book_lang, hidden_divs,
                            hidden_classes, class_styles, thin_space_files,
                            invisible_runs, kindle_leftovers, pagebreak_ids,
-                           style_sheets)
+                           style_sheets, hyphen_min)
     print_hidden_divs(hidden_divs)
     print_kindle_leftovers(kindle_leftovers)
     if thin_space_files:
@@ -6001,8 +6007,9 @@ def qfix(root, f, moh_dir, *args, **kwargs):
 
 
 def _qfix(root, f, moh_dir, _forced, _resetmargins, zbf,
-         skip_hyph, arg_justify, arg_left, del_colors, del_fonts,
-         fix_container_only, html_margin, skip_pages, pages=None):
+          skip_hyph, arg_justify, arg_left, del_colors, del_fonts,
+          fix_container_only, html_margin, skip_pages, pages=None,
+          hyphen_min=None):
     global qfixerr
     qfixerr = False
     if fix_container_only:
@@ -6028,7 +6035,7 @@ def _qfix(root, f, moh_dir, _forced, _resetmargins, zbf,
         print('* Hyphenating is turned OFF...')
     is_failed = process_epub(
         _tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
-        del_colors, del_fonts, html_margin, skip_pages, pages)
+        del_colors, del_fonts, html_margin, skip_pages, pages, hyphen_min)
     if not is_failed:
         os.makedirs(moh_dir, exist_ok=True)
         pack_epub(os.path.join(moh_dir, newfile), _tempdir)

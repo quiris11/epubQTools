@@ -27,6 +27,7 @@ from lib.epubqfix import problem_files
 from lib.epubqfix import rename_files
 from lib.epubqfix import repair_epub_structure
 from lib.fix_name_author import fix_name_author
+from lib.hyphenation import parse_hyphen_min
 
 __license__ = 'GNU Affero GPL v3'
 __copyright__ = '2014, Robert Błaut listy@blaut.biz'
@@ -121,6 +122,26 @@ parser.add_argument("-e", "--epub", help="fix and hyphenate original epub "
 parser.add_argument("-s", "--skip-hyphenate",
                     help="do not hyphenate book (only with -e)",
                     action="store_true")
+
+
+def hyphen_min_value(text):
+    """The value of --hyphen-min: '2/3' -> (2, 3)."""
+    value = parse_hyphen_min(text)
+    if value is None:
+        raise argparse.ArgumentTypeError(
+            '"%s" is not two numbers from 2 to 5 with "/" between them, '
+            'e.g. 2/3' % text)
+    return value
+
+
+parser.add_argument("--hyphen-min", metavar="L/R", type=hyphen_min_value,
+                    help="the shortest part of a hyphenated word: L letters "
+                    "at the end of a line, R letters at the beginning of "
+                    "the next one, numbers from 2 to 5 (default 2/2); e.g. "
+                    "2/3 does not hyphenate \"tyl-ko\" (2 letters at the "
+                    "beginning of the next line), 3/3 also \"so-bie\"; "
+                    "a dictionary with longer parts keeps them "
+                    "(only with -e, not with -s)")
 parser.add_argument("--skip-page-list",
                     help="do not add a list of approximate pages to books "
                     "without one (only with -e)",
@@ -843,6 +864,12 @@ def main():
     if args.skip_hyphenate and not args.epub:
         print('! WARNING! --skip-hyphenate was ignored because it works only '
               'with -e.')
+    if args.hyphen_min and not args.epub:
+        print('! WARNING! --hyphen-min was ignored because it works only '
+              'with -e.')
+    elif args.hyphen_min and args.skip_hyphenate:
+        print('! WARNING! --hyphen-min was ignored because the books are '
+              'not hyphenated (-s).')
     if args.skip_page_list and not args.epub:
         print('! WARNING! --skip-page-list was ignored because it works only '
               'with -e.')
@@ -1049,7 +1076,8 @@ def main():
                    args.skip_hyphenate, args.skip_justify, args.left,
                    args.remove_colors, args.remove_fonts,
                    args.fix_missing_container,
-                   args.book_margin, args.skip_page_list)
+                   args.book_margin, args.skip_page_list,
+                   None, args.hyphen_min)
         if args.jobs:
             results = at_once(qfix, [(root, f, moh_dir_for(root)) + options
                                      for root, f in found])
