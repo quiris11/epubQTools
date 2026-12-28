@@ -40,8 +40,9 @@ ustawieniem „Dziel wyrazy”, w terminalu opcją `-s`.
 
 Domyślnie na końcu wiersza przed łącznikiem zostają co najmniej 2 litery
 i co najmniej 2 przechodzą na początek następnego wiersza. Można zażądać
-dłuższych kawałków, od 2 do 5 liter z każdej strony: we wtyczce ustawieniem
-„Najkrótszy kawałek dzielonego wyrazu”, w terminalu opcją `--hyphen-min`.
+dłuższych kawałków, od 2 do 5 liter przed łącznikiem i po nim: we wtyczce
+ustawieniem „Najkrótszy kawałek dzielonego wyrazu”, w terminalu opcją
+`--hyphen-min`.
 Na przykład przy 3 literach na początku następnego wiersza „tylko” nie jest
 już dzielone na „tyl-” i „ko”:
 
