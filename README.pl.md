@@ -61,18 +61,45 @@ w nim wyraz wygląda jak błąd, a tekst wyśrodkowany i tak ma oba brzegi nier�
 
 Słownik polski jest częścią epubQTools. Inne języki korzystają ze słowników
 calibre: wtyczka ma je zawsze, a terminal używa ich wtedy, gdy calibre jest
-zainstalowany na komputerze. calibre nie ma słownika francuskiego, więc książki
-francuskie nie są dzielone. Książka bez języka jest traktowana jak polska tylko
-wtedy, gdy jej tekst wygląda na polski; inaczej dostaje język `und` („nieokreślony”)
-i nie jest dzielona. Send to Kindle zamienia `und` na angielski, więc jeśli
+zainstalowany na komputerze. calibre ma słowniki większości języków europejskich,
+także francuskiego (sprawdzone w calibre 9.21), ale nie ma np. fińskiego,
+tureckiego i łacińskiego. Książki w języku, do którego słownika nie ma ani
+epubQTools, ani calibre, nie są dzielone. Książka bez języka jest traktowana jak
+polska tylko wtedy, gdy jej tekst wygląda na polski; inaczej dostaje język `und`
+(„nieokreślony”) i nie jest dzielona. Send to Kindle zamienia `und` na angielski, więc jeśli
 Kindle dzieli taką książkę sam, to według zasad angielskich.
+
+### Książki w kilku językach
+Książka może mieć rozdziały w różnych językach, np. zbiór artykułów zapisanych
+z internetu, część po polsku, część po angielsku. epubQTools bierze język
+rozdziału z jego oznaczenia (`lang` albo `xml:lang`):
+
+| Tekst | Co robi epubQTools |
+|---|---|
+| angielski rozdział w polskiej książce | dzieli go według zasad angielskich („neigh-bour-hood”) |
+| polski rozdział w angielskiej książce | dzieli go według zasad polskich („współ-od-po-wie-dzial-nych”) |
+| rozdział w języku, do którego słownika nie ma ani epubQTools, ani calibre (np. fiński, łacina) | nie dzieli go |
+| obcy cytat w środku rozdziału | nie dzieli go |
+| polski rozdział omyłkowo oznaczony jako angielski | rozpoznaje polski tekst i dzieli go według zasad polskich |
+
+Obcy rozdział bez żadnego oznaczenia jest dzielony według zasad języka książki,
+bo epubQTools nie wie, że jest obcy.
+
+Liczy się tu słownik epubQTools albo calibre, a nie słownik w Kindle: o tym,
+gdzie można podzielić wyraz, decyduje epubQTools. Kindle ma własne słowniki tylko
+do języków: angielskiego, niemieckiego, francuskiego, hiszpańskiego, włoskiego,
+portugalskiego, niderlandzkiego, rosyjskiego, hindi, marathi, gudżarati,
+tamilskiego i malajalam. Rozdział w jednym z nich zachowuje swoje oznaczenie.
+Podzielony rozdział w innym języku, np. polskim albo czeskim, traci je, bo
+inaczej Kindle nie dzieliłby go wcale (patrz niżej).
 
 ### Kindle: książka „po angielsku”, a wyrazy dzielone po polsku
 Gdy epubQTools dzieli wyrazy, usuwa oznaczenie języka książki (`lang`,
 `xml:lang`) z elementów `<html>` i `<body>` w plikach z tekstem, a także
 z elementów w środku strony oznaczonych językiem książki (np. ramki wokół
-całego rozdziału albo każdego akapitu). Fragmenty w innym języku zachowują swój
-język. Język w opisie książki (`dc:language`) zostaje.
+całego rozdziału albo każdego akapitu). Rozdziały i cytaty w innym języku
+[są traktowane inaczej](#książki-w-kilku-językach). Język w opisie
+książki (`dc:language`) zostaje.
 
 Wygląda to na paradoks: Kindle uznaje polską książkę wysłaną przez Send to Kindle
 za angielską (robi to Amazon, nie epubQTools – patrz punkt 3), a mimo to dzieli

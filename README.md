@@ -59,19 +59,46 @@ word in it looks like a mistake, centered text has both edges ragged anyway.
 
 The Polish dictionary is part of epubQTools. Other languages use the dictionaries
 of calibre: the plugin always has them, the terminal uses them when calibre is
-installed on the computer. calibre has no French dictionary, so French books are
-not hyphenated. A book without a language is treated as Polish only when its
-text looks Polish; otherwise its language is set to `und` ("undetermined") and
-it is not hyphenated. Send to Kindle replaces `und` with English, so if a
-Kindle hyphenates such a book by itself, it uses the English rules.
+installed on the computer. calibre has dictionaries for most European languages,
+also for French (checked in calibre 9.21), but not for e.g. Finnish, Turkish or
+Latin. epubQTools does not hyphenate a book in a language it has no dictionary
+for, its own or calibre's. A book without a language is treated as Polish only
+when its text looks Polish; otherwise its language is set to `und`
+("undetermined") and it is not hyphenated. Send to Kindle replaces `und` with
+English, so if a Kindle hyphenates such a book by itself, it uses the English
+rules.
+
+### Books in several languages
+A book may have chapters in different languages, e.g. a collection of articles
+saved from the web, some Polish and some English. epubQTools takes the language
+of a chapter from its marking (`lang` or `xml:lang`):
+
+| Text | What epubQTools does |
+|---|---|
+| English chapter in a Polish book | hyphenates it by the English rules ("neigh-bour-hood") |
+| Polish chapter in an English book | hyphenates it by the Polish rules ("współ-od-po-wie-dzial-nych") |
+| chapter in a language epubQTools has no dictionary for, its own or calibre's (e.g. Finnish, Latin) | does not hyphenate it |
+| foreign quote inside a chapter | does not hyphenate it |
+| Polish chapter marked as English by mistake | recognizes the Polish text and hyphenates it by the Polish rules |
+
+A foreign chapter without any marking is hyphenated by the rules of the book's
+language, because epubQTools does not know that it is foreign.
+
+What counts here is the dictionary of epubQTools or calibre, not the one of the
+Kindle: epubQTools decides where a word can be broken. The Kindle has its own
+dictionaries only for English, German, French, Spanish, Italian, Portuguese,
+Dutch, Russian, Hindi, Marathi, Gujarati, Tamil and Malayalam. A chapter in one
+of these languages keeps its marking. A hyphenated chapter in another language,
+e.g. Polish or Czech, loses it, because otherwise the Kindle would not hyphenate
+it at all (see below).
 
 ### Kindle: an "English" book with words hyphenated the Polish way
 When epubQTools hyphenates words, it removes the language of the book (`lang`,
 `xml:lang`) from the `<html>` and `<body>` elements of the text files, and also
 from the elements inside the page marked with the language of the book (e.g. a
-frame around the whole chapter or every paragraph). Parts of the text in
-another language keep their language. The language in the book metadata
-(`dc:language`) stays.
+frame around the whole chapter or every paragraph). Chapters and quotes in
+another language [are treated differently](#books-in-several-languages). The
+language in the book metadata (`dc:language`) stays.
 
 It looks like a paradox: the Kindle takes a Polish book sent with Send to
 Kindle for an English one (Amazon does it, not epubQTools – see point 3), and
