@@ -50,6 +50,11 @@ ISO639_2 = {
 # the dictionary for a language code without a country, when locales.json
 # has no entry for the language alone and not "xx_XX" (as in calibre)
 DEFAULT_LOCALES = {'en': 'en_US'}
+# languages Kindle has its own hyphenation dictionaries for (checked in the
+# firmware of several models and in Kindle Previewer, 2026-12). It breaks
+# words, also at soft hyphens, only in text in one of them
+KINDLE_HYPHENATED = frozenset(('en', 'de', 'fr', 'es', 'it', 'pt', 'nl',
+                               'ru', 'hi', 'mr', 'gu', 'ta', 'ml'))
 # codes meaning "no language"
 NO_LANGUAGE = ('', 'und', 'zxx', 'mul')
 

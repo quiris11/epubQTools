@@ -36,9 +36,13 @@ from .csscheck import (class_rules, fix_missing_semicolons,
                           font_face_families, is_inert_class,
                           remove_class_rules, remove_page_descriptors,
                           remove_src_descriptors)
-from .hyphenation import (HYPHEN_MIN_DEFAULT, POLISH_WORD_RE, WORD_RE,
+from .hyphenation import (HYPHEN_MIN_DEFAULT, KINDLE_HYPHENATED,
+                          POLISH_WORD_RE, WORD_RE,
                           hyphenator_for, is_no_language, is_polish,
                           looks_polish, polish_hyphenator, primary_language)
+from .pagelang import (XML_LANG, PageLanguages, language_mark,
+                       remove_language_mark, text_owner,
+                       wrongly_marked_languages)
 from .resource_data import read_resource
 from .centered import StyleSheets, centered_elements, is_centered_text
 from .beautify_book import beautify_book
@@ -1491,26 +1495,49 @@ def keep_single_letters_with_next_word(text):
         lambda g: '\u00A0 ' if g.span() in word_gaps else '\u00A0', text)
 
 
-def elements_in_book_language(bodies, book_lang):
-    """Elements in body with the language of the book, e.g. a wrapper of the
-    whole page <body><div xml:lang="pl-PL"> or every paragraph <p
-    lang="pl-PL"> (InDesign). Not inside an element with another language
-    (a Polish word in an English quote keeps its language)."""
-    found = []
-    stack = list(bodies)
+def remove_marks_of_hyphenated_text(langs, hyphenators):
+    """Remove the language marks (lang, xml:lang) that would stop Kindle
+    from breaking words at the soft hyphens, and the marks that are wrong.
+
+    Text in the language of the book gets no language, also inside the page
+    (a wrapper <body><div xml:lang="pl-PL">, every paragraph <p
+    lang="pl-PL"> of InDesign), so Kindle takes the language of the book
+    metadata (Send to Kindle sets "en" for "pl") - a Kindle without a
+    dictionary for the language of a paragraph ignores its soft hyphens. A
+    page in another language keeps it when Kindle has a dictionary for it,
+    or when there are no soft hyphens because epubQTools has none. Nothing
+    is changed inside a quote in yet another language (a Polish word in an
+    English quote keeps its language)."""
+    book = primary_language(langs.book)
+
+    def is_kept(lang):
+        return lang in KINDLE_HYPHENATED or hyphenators.get(lang) is None
+
+    base = primary_language(langs.base)
+    base_kept = base != book and is_kept(base)
+    marked = [el for el in langs.bodies + [langs.html]
+              if language_mark(el) is not None]
+    for i, el in enumerate(marked):
+        # <html> with another language than its <body> goes too
+        if not base_kept or el in langs.wrong or i and primary_language(
+                language_mark(el)) != base:
+            remove_language_mark(el)
+    stack = [(body, base_kept) for body in langs.bodies]
     while stack:
-        for el in stack.pop():
-            if not isinstance(el.tag, str):
+        parent, in_kept = stack.pop()
+        for el in parent.iterchildren('*'):
+            if el not in langs.marks:
+                stack.append((el, in_kept))
                 continue
-            lang = el.get('{http://www.w3.org/XML/1998/namespace}lang',
-                          el.get('lang'))
-            if lang is None:
-                stack.append(el)
-            elif primary_language(lang) == primary_language(book_lang):
-                found.append(el)
-                stack.append(el)
-            # another language: nothing inside is changed
-    return found
+            lang = primary_language(langs.marks[el])
+            if lang not in hyphenators:
+                continue
+            # the language of the book is needed again inside a page in
+            # another one, if Kindle knows it
+            kept = is_kept(lang) and (lang != book or in_kept)
+            if not kept or el in langs.wrong:
+                remove_language_mark(el)
+            stack.append((el, kept or in_kept))
 
 
 HEADINGS = {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
@@ -1527,93 +1554,82 @@ def in_heading(el):
 
 def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                                    skip_hyph, book_lang=MY_LANGUAGE,
-                                   centered=frozenset()):
+                                   centered=frozenset(), hyphen_min=None,
+                                   wrong_langs=frozenset()):
     """Hyphenate the text and keep single letters with the next word.
+
+    hyph hyphenates the text in the language of the book. A page in another
+    language (see PageLanguages, also for wrong_langs) is hyphenated with
+    the dictionary for that language, if there is one. Quotes in other
+    languages inside a page are left as they are.
 
     Headings (h1-h6) and centered text (centered: the elements from
     centered_elements) are not hyphenated and their old soft hyphens are
     removed: a heading is short and a word split in it looks like a
     mistake, centered text has both edges ragged anyway."""
-    # single letters are kept with the next word in Polish books only
-    is_pl = is_polish(book_lang)
+    langs = PageLanguages(source_file, book_lang, wrong_langs)
+    page_lang = primary_language(langs.page)
+    hyphenators = {primary_language(book_lang): hyph}
+    if page_lang not in hyphenators:
+        hyphenators[page_lang] = (
+            None if skip_hyph else hyphenator_for(langs.page, hyphen_min)[0])
 
-    def fix_hanging_single_conjunctions_and_place_back(tel, txt):
-        newt = txt
+    def place_back(t, txt, is_pl):
         if is_pl:
-            # also when paragraph starts with single letter (aesthetic
-            # reasons only)
-            newt = keep_single_letters_with_next_word(newt)
-        if tel.is_text:
-            parent.text = newt
-        elif tel.is_tail:
-            parent.tail = newt
+            # single letters are kept with the next word in Polish texts
+            # only, also when a paragraph starts with a single letter
+            # (aesthetic reasons only)
+            txt = keep_single_letters_with_next_word(txt)
+        if t.is_text:
+            t.getparent().text = txt
+        elif t.is_tail:
+            t.getparent().tail = txt
 
-    xml_lang = '{http://www.w3.org/XML/1998/namespace}lang'
-    html_tag = source_file.xpath('//xhtml:html', namespaces=XHTMLNS)[0]
     if skip_hyph:
         # set correct xml:lang attribute for html tag: the reader hyphenates
         # the text itself (hyphens: auto) with a dictionary for this language
-        html_tag.attrib[xml_lang] = (
-            MY_LANGUAGE if is_pl else book_lang.strip())
-        if 'lang' in html_tag.attrib:
-            del html_tag.attrib['lang']
+        for el in langs.wrong:
+            remove_language_mark(el)
+        remove_language_mark(langs.html)
+        langs.html.set(XML_LANG, MY_LANGUAGE if is_polish(langs.base)
+                       else langs.base)
     else:
-        # the book is hyphenated with soft hyphens (hyphens: manual): no
-        # language on html and body, and no language of the book on the
-        # elements inside, so Kindle takes the language of the book metadata
-        # (Send to Kindle sets "en") - a Kindle without a dictionary for the
-        # language of a paragraph ignores its soft hyphens
-        bodies = source_file.xpath('//xhtml:body', namespaces=XHTMLNS)
-        for tag in [html_tag] + bodies + elements_in_book_language(
-                bodies, book_lang):
-            for attr in (xml_lang, 'lang'):
-                if attr in tag.attrib:
-                    del tag.attrib[attr]
+        remove_marks_of_hyphenated_text(langs, hyphenators)
 
-    try:
-        texts = etree.XPath(
-            '//xhtml:body//text()',
-            namespaces=XHTMLNS
-        )(source_file)
-    except Exception:
-        print('* No texts found...')
-    for t in texts:
-        parent = t.getparent()
-        # the element the text is in (a tail is in the parent of its element)
-        owner = parent.getparent() if t.is_tail else parent
+    for t in source_file.xpath('//xhtml:body//text()', namespaces=XHTMLNS):
+        owner = text_owner(t)
+        lang = primary_language(langs.of(owner))
+        is_pl = lang == MY_LANGUAGE
         if in_heading(owner):
-            fix_hanging_single_conjunctions_and_place_back(
-                t, t.replace(HYPHEN_MARK, ''))
+            place_back(t, t.replace(HYPHEN_MARK, ''), is_pl)
+            continue
+        if lang not in hyphenators:
             continue
         in_centered = bool(centered) and is_centered_text(t, centered)
-        lang = parent.get('{http://www.w3.org/XML/1998/namespace}lang')
-        if lang is not None and \
-                primary_language(lang) != primary_language(book_lang):
-            continue
-        newt = ''
-        if is_pl:
-            wlist = POLISH_WORD_RE.findall(t)
-        else:
-            # with combining marks inside words (e.g. Indic vowel signs)
-            wlist = WORD_RE.findall(t)
         if skip_hyph or in_centered:
-            for w in wlist:
-                newt += w.replace(HYPHEN_MARK, '')
-        else:
-            for w in wlist:
-                # a word with soft hyphens (of the publisher or of an
-                # earlier qfix) is hyphenated anew as a whole: its parts
-                # hyphenated one by one would get wrong hyphens
-                newt += hyph.inserted(w.replace(HYPHEN_MARK, ''),
-                                      hyphen_mark)
-            # a soft hyphen next to a tag is kept: there the word goes on in
-            # the next element ("kar\u00ad</em><em>miło"), and its parts are
-            # hyphenated one by one
-            if t.startswith(HYPHEN_MARK):
-                newt = hyphen_mark + newt
-            if t.endswith(HYPHEN_MARK) and len(t) > 1:
-                newt += hyphen_mark
-        fix_hanging_single_conjunctions_and_place_back(t, newt)
+            place_back(t, t.replace(HYPHEN_MARK, ''), is_pl)
+            continue
+        text_hyph = hyphenators[lang]
+        if text_hyph is None:
+            # no dictionary for this page
+            continue
+        # not Polish: with combining marks inside words (e.g. Indic vowel
+        # signs)
+        word_re = POLISH_WORD_RE if is_pl else WORD_RE
+        # a word with soft hyphens (of the publisher or of an earlier qfix)
+        # is hyphenated anew as a whole: its parts hyphenated one by one
+        # would get wrong hyphens
+        newt = ''.join(text_hyph.inserted(w.replace(HYPHEN_MARK, ''),
+                                          hyphen_mark)
+                       for w in word_re.findall(t))
+        # a soft hyphen next to a tag is kept: there the word goes on in
+        # the next element ("kar\u00ad</em><em>miło"), and its parts are
+        # hyphenated one by one
+        if t.startswith(HYPHEN_MARK):
+            newt = hyphen_mark + newt
+        if t.endswith(HYPHEN_MARK) and len(t) > 1:
+            newt += hyphen_mark
+        place_back(t, newt, is_pl)
     return source_file
 
 
@@ -2483,15 +2499,20 @@ def move_metadata_namespaces(soup):
     return soup
 
 
-def book_texts(xhtml_files):
-    """The texts of the bodies of the xhtml files."""
+def parsed_pages(xhtml_files):
+    """The parsed xhtml files, without those that cannot be read."""
     for xhfile in xhtml_files:
         try:
             tree = etree.parse(xhfile, parser=etree.XMLParser(recover=True))
         except (OSError, etree.Error):
             continue
-        if tree.getroot() is None:
-            continue
+        if tree.getroot() is not None:
+            yield tree
+
+
+def book_texts(xhtml_files):
+    """The texts of the bodies of the xhtml files."""
+    for tree in parsed_pages(xhtml_files):
         for body in tree.xpath('//xhtml:body', namespaces=XHTMLNS):
             yield from body.itertext()
 
@@ -4863,7 +4884,8 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        hidden_divs, hidden_classes,
                        class_styles, thin_space_files, invisible_runs,
                        kindle_leftovers=None, pagebreak_ids=None,
-                       style_sheets=None, hyphen_min=None):
+                       style_sheets=None, hyphen_min=None,
+                       wrong_langs=frozenset()):
     global qfixerr
     try:
         with open(xhfile, 'r', encoding='utf-8') as content_file:
@@ -4986,7 +5008,7 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
         xhtree = hyphenate_and_fix_conjunctions(
             xhtree, HYPHEN_MARK,
             None if skip_hyph else hyphenator_for(book_lang, hyphen_min)[0],
-            skip_hyph, book_lang, centered)
+            skip_hyph, book_lang, centered, hyphen_min, wrong_langs)
     xhtree = fix_styles(xhtree)
     if is_xml_ext_fixed:
         xhtree = xml2html_fix_references(xhtree, os.path.dirname(xhfile),
@@ -5367,13 +5389,15 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
     kindle_leftovers = [0, 0, 0]
     pagebreak_ids = kindle_pagebreak_keep_ids(opftree, opf_dir_abs,
                                               _xhtml_files)
+    wrong_langs = wrongly_marked_languages(parsed_pages(_xhtml_files),
+                                           book_lang)
     for s in _xhtml_files:
         process_xhtml_file(s, opftree, link_reset_css, skip_hyph, opf_dir_abs,
                            is_reset_css, opf_dir_abs, is_xml_ext_fixed,
                            book_lang, hidden_divs,
                            hidden_classes, class_styles, thin_space_files,
                            invisible_runs, kindle_leftovers, pagebreak_ids,
-                           style_sheets, hyphen_min)
+                           style_sheets, hyphen_min, wrong_langs)
     print_hidden_divs(hidden_divs)
     print_kindle_leftovers(kindle_leftovers)
     if thin_space_files:
