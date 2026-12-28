@@ -36,25 +36,69 @@ You can use it in two ways:
 Words are hyphenated by the rules of the book's language. You can turn it off:
 the "Hyphenate words" setting in the plugin, `-s` in the terminal.
 
+By default at least 2 letters stay at the end of a line before the hyphen and
+at least 2 go to the beginning of the next line. You can ask for longer parts,
+from 2 to 5 letters on each side: the "Shortest part of a hyphenated word"
+setting in the plugin, `--hyphen-min` in the terminal. For example with 3
+letters at the beginning of the next line, "tylko" is no longer split into
+"tyl-" and "ko":
+
+```
+2 letters (default)      3 letters
+... a nie tyl-           ... a nie
+ko to ...                tylko to ...
+```
+
+Fewer words are split, so the spaces in justified text may get wider. A
+dictionary that has longer parts by itself keeps them: the setting can make
+the parts longer, never shorter.
+
 Headings (h1, h2, h3…) and centered text (e.g. a dedication, a motto) are not
 hyphenated, and their soft hyphens are removed: a heading is short and a split
 word in it looks like a mistake, centered text has both edges ragged anyway.
 
 The Polish dictionary is part of epubQTools. Other languages use the dictionaries
 of calibre: the plugin always has them, the terminal uses them when calibre is
-installed on the computer. calibre has no French dictionary, so French books are
-not hyphenated. A book without a language is treated as Polish only when its
-text looks Polish; otherwise its language is set to `und` ("undetermined") and
-it is not hyphenated. Send to Kindle replaces `und` with English, so if a
-Kindle hyphenates such a book by itself, it uses the English rules.
+installed on the computer. calibre has dictionaries for most European languages,
+also for French (checked in calibre 9.21), but not for e.g. Finnish, Turkish or
+Latin. epubQTools does not hyphenate a book in a language it has no dictionary
+for, its own or calibre's. A book without a language is treated as Polish only
+when its text looks Polish; otherwise its language is set to `und`
+("undetermined") and it is not hyphenated. Send to Kindle replaces `und` with
+English, so if a Kindle hyphenates such a book by itself, it uses the English
+rules.
+
+### Books in several languages
+A book may have chapters in different languages, e.g. a collection of articles
+saved from the web, some Polish and some English. epubQTools takes the language
+of a chapter from its marking (`lang` or `xml:lang`):
+
+| Text | What epubQTools does |
+|---|---|
+| English chapter in a Polish book | hyphenates it by the English rules ("neigh-bour-hood") |
+| Polish chapter in an English book | hyphenates it by the Polish rules ("współ-od-po-wie-dzial-nych") |
+| chapter in a language epubQTools has no dictionary for, its own or calibre's (e.g. Finnish, Latin) | does not hyphenate it |
+| foreign quote inside a chapter | does not hyphenate it |
+| Polish chapter marked as English by mistake | recognizes the Polish text and hyphenates it by the Polish rules |
+
+A foreign chapter without any marking is hyphenated by the rules of the book's
+language, because epubQTools does not know that it is foreign.
+
+What counts here is the dictionary of epubQTools or calibre, not the one of the
+Kindle: epubQTools decides where a word can be broken. The Kindle has its own
+dictionaries only for English, German, French, Spanish, Italian, Portuguese,
+Dutch, Russian, Hindi, Marathi, Gujarati, Tamil and Malayalam. A chapter in one
+of these languages keeps its marking. A hyphenated chapter in another language,
+e.g. Polish or Czech, loses it, because otherwise the Kindle would not hyphenate
+it at all (see below).
 
 ### Kindle: an "English" book with words hyphenated the Polish way
 When epubQTools hyphenates words, it removes the language of the book (`lang`,
 `xml:lang`) from the `<html>` and `<body>` elements of the text files, and also
 from the elements inside the page marked with the language of the book (e.g. a
-frame around the whole chapter or every paragraph). Parts of the text in
-another language keep their language. The language in the book metadata
-(`dc:language`) stays.
+frame around the whole chapter or every paragraph). Chapters and quotes in
+another language [are treated differently](#books-in-several-languages). The
+language in the book metadata (`dc:language`) stays.
 
 It looks like a paradox: the Kindle takes a Polish book sent with Send to
 Kindle for an English one (Amazon does it, not epubQTools – see point 3), and
@@ -323,6 +367,7 @@ on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
 | Setting | Default | What it does |
 |---|---|---|
 | Hyphenate words | on | Hyphenates words in the language of the book. Off: words are not hyphenated by epubQTools. |
+| Shortest part of a hyphenated word | 2 letters, 2 letters | How many letters at least stay *at the end of a line* before the hyphen and how many go *to the beginning of the next line*, from 2 to 5. See [Hyphenation](#hyphenation). Works only with “Hyphenate words”. |
 | Add a CSS reset | off | Adds a small style file to every page of the book: the same small margins (5 pt) around the text, paragraphs without left and right margins and in the normal font size, one font for the whole text. Use it when the book looks different in every reader. Without it the book keeps its own look. |
 | Text alignment | Justify text aligned to the left | *Justify text aligned to the left*: the text gets even right edges. *Align justified text to the left*: the other way round, the right edge is uneven. *No change*: the alignment stays as in the book. |
 | Remove colors | off | Removes the colors of the text and the background, so the book looks the same on black-and-white readers and in the night mode. Works only when the alignment is not “No change”. |
@@ -396,6 +441,7 @@ explained in more detail in the [plugin settings](#settings).
 | Option | What it does |
 |---|---|
 | `-s` | Does not hyphenate words. |
+| `--hyphen-min L/R` | The shortest part of a hyphenated word: L letters at the end of a line, R letters at the beginning of the next one, from 2 to 5 (default `2/2`), e.g. `--hyphen-min 2/3`. Not with `-s`. |
 | `-c` | Does not add the CSS reset (the book keeps its own look). |
 | `--skip-justify` | Leaves the text alignment as in the book (normally text aligned to the left gets justified). |
 | `--left` | Aligns justified text to the left (test version). |
@@ -430,7 +476,13 @@ The environment variable `NO_COLOR` turns the colors off.
 
 ### Extra tools (optional)
 * **EpubCheck** (`-p`) - the official EPUB checker, needs Java. Put its zip file
-  (not unpacked) into the tools folder.
+  (not unpacked) into the tools folder. Messages already analysed and found
+  harmless (most often mistakes of the publisher's file that readers don't
+  mind) are yellow instead of red and get a short explanation under them
+  (`= known: ...`), and the summary of the book says whether all its
+  messages are known. The list is in
+  [lib/resources/epubcheck_known.txt](lib/resources/epubcheck_known.txt) -
+  if you think an explanation is wrong, please open an issue.
 * **kindlegen** (`-k`) - converts the fixed books to MOBI for old Kindles. Put
   the program into the tools folder (it is also found when it is installed in
   the system).

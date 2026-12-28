@@ -38,24 +38,68 @@ Można z niego korzystać na dwa sposoby:
 Wyrazy są dzielone według zasad języka książki. Można to wyłączyć: we wtyczce
 ustawieniem „Dziel wyrazy”, w terminalu opcją `-s`.
 
+Domyślnie na końcu wiersza przed łącznikiem zostają co najmniej 2 litery
+i co najmniej 2 przechodzą na początek następnego wiersza. Można zażądać
+dłuższych kawałków, od 2 do 5 liter z każdej strony: we wtyczce ustawieniem
+„Najkrótszy kawałek dzielonego wyrazu”, w terminalu opcją `--hyphen-min`.
+Na przykład przy 3 literach na początku następnego wiersza „tylko” nie jest
+już dzielone na „tyl-” i „ko”:
+
+```
+2 litery (domyślnie)     3 litery
+... a nie tyl-           ... a nie
+ko to ...                tylko to ...
+```
+
+Dzielonych wyrazów jest mniej, więc odstępy w wyjustowanym tekście mogą być
+szersze. Słownik, który sam ma dłuższe kawałki, zachowuje je: ustawienie może
+kawałki wydłużyć, nigdy skrócić.
+
 Nagłówki (h1, h2, h3…) i tekst wyśrodkowany (np. dedykacja, motto) nie są
 dzielone, a ich miękkie łączniki są usuwane: nagłówek jest krótki i podzielony
 w nim wyraz wygląda jak błąd, a tekst wyśrodkowany i tak ma oba brzegi nierówne.
 
 Słownik polski jest częścią epubQTools. Inne języki korzystają ze słowników
 calibre: wtyczka ma je zawsze, a terminal używa ich wtedy, gdy calibre jest
-zainstalowany na komputerze. calibre nie ma słownika francuskiego, więc książki
-francuskie nie są dzielone. Książka bez języka jest traktowana jak polska tylko
-wtedy, gdy jej tekst wygląda na polski; inaczej dostaje język `und` („nieokreślony”)
-i nie jest dzielona. Send to Kindle zamienia `und` na angielski, więc jeśli
+zainstalowany na komputerze. calibre ma słowniki większości języków europejskich,
+także francuskiego (sprawdzone w calibre 9.21), ale nie ma np. fińskiego,
+tureckiego i łacińskiego. Książki w języku, do którego słownika nie ma ani
+epubQTools, ani calibre, nie są dzielone. Książka bez języka jest traktowana jak
+polska tylko wtedy, gdy jej tekst wygląda na polski; inaczej dostaje język `und`
+(„nieokreślony”) i nie jest dzielona. Send to Kindle zamienia `und` na angielski, więc jeśli
 Kindle dzieli taką książkę sam, to według zasad angielskich.
+
+### Książki w kilku językach
+Książka może mieć rozdziały w różnych językach, np. zbiór artykułów zapisanych
+z internetu, część po polsku, część po angielsku. epubQTools bierze język
+rozdziału z jego oznaczenia (`lang` albo `xml:lang`):
+
+| Tekst | Co robi epubQTools |
+|---|---|
+| angielski rozdział w polskiej książce | dzieli go według zasad angielskich („neigh-bour-hood”) |
+| polski rozdział w angielskiej książce | dzieli go według zasad polskich („współ-od-po-wie-dzial-nych”) |
+| rozdział w języku, do którego słownika nie ma ani epubQTools, ani calibre (np. fiński, łacina) | nie dzieli go |
+| obcy cytat w środku rozdziału | nie dzieli go |
+| polski rozdział omyłkowo oznaczony jako angielski | rozpoznaje polski tekst i dzieli go według zasad polskich |
+
+Obcy rozdział bez żadnego oznaczenia jest dzielony według zasad języka książki,
+bo epubQTools nie wie, że jest obcy.
+
+Liczy się tu słownik epubQTools albo calibre, a nie słownik w Kindle: o tym,
+gdzie można podzielić wyraz, decyduje epubQTools. Kindle ma własne słowniki tylko
+do języków: angielskiego, niemieckiego, francuskiego, hiszpańskiego, włoskiego,
+portugalskiego, niderlandzkiego, rosyjskiego, hindi, marathi, gudżarati,
+tamilskiego i malajalam. Rozdział w jednym z nich zachowuje swoje oznaczenie.
+Podzielony rozdział w innym języku, np. polskim albo czeskim, traci je, bo
+inaczej Kindle nie dzieliłby go wcale (patrz niżej).
 
 ### Kindle: książka „po angielsku”, a wyrazy dzielone po polsku
 Gdy epubQTools dzieli wyrazy, usuwa oznaczenie języka książki (`lang`,
 `xml:lang`) z elementów `<html>` i `<body>` w plikach z tekstem, a także
 z elementów w środku strony oznaczonych językiem książki (np. ramki wokół
-całego rozdziału albo każdego akapitu). Fragmenty w innym języku zachowują swój
-język. Język w opisie książki (`dc:language`) zostaje.
+całego rozdziału albo każdego akapitu). Rozdziały i cytaty w innym języku
+[są traktowane inaczej](#książki-w-kilku-językach). Język w opisie
+książki (`dc:language`) zostaje.
 
 Wygląda to na paradoks: Kindle uznaje polską książkę wysłaną przez Send to Kindle
 za angielską (robi to Amazon, nie epubQTools – patrz punkt 3), a mimo to dzieli
@@ -324,6 +368,7 @@ doinstalowanie `uidmap` (`sudo apt install uidmap`).
 | Ustawienie | Domyślnie | Co robi |
 |---|---|---|
 | Dziel wyrazy | tak | Dzieli wyrazy w języku książki. Wyłączone: epubQTools nie dzieli wyrazów. |
+| Najkrótszy kawałek dzielonego wyrazu | 2 litery, 2 litery | Ile liter co najmniej zostaje *na końcu wiersza* przed łącznikiem i ile przechodzi *na początek następnego wiersza*, od 2 do 5. Zob. [Dzielenie wyrazów](#dzielenie-wyrazów). Działa tylko z „Dziel wyrazy”. |
 | Dołącz reset CSS | nie | Dodaje do każdej strony książki mały plik stylów: te same małe marginesy (5 pt) wokół tekstu, akapity bez lewego i prawego marginesu i w zwykłej wielkości, jeden font w całym tekście. Przydaje się, gdy książka wygląda inaczej w każdym czytniku. Bez tego książka zachowuje swój wygląd. |
 | Wyrównanie tekstu | Wyjustuj tekst wyrównany do lewej | *Wyjustuj tekst wyrównany do lewej*: tekst dostaje równy prawy brzeg. *Wyrównaj do lewej tekst wyjustowany*: odwrotnie, prawy brzeg jest nierówny. *Bez zmian*: wyrównanie zostaje takie jak w książce. |
 | Usuń kolory | nie | Usuwa kolory tekstu i tła, żeby książka wyglądała tak samo na czytnikach czarno-białych i w trybie nocnym. Działa tylko wtedy, gdy wyrównanie nie jest „Bez zmian”. |
@@ -397,6 +442,7 @@ w [ustawieniach wtyczki](#ustawienia).
 | Opcja | Co robi |
 |---|---|
 | `-s` | Nie dzieli wyrazów. |
+| `--hyphen-min L/R` | Najkrótszy kawałek dzielonego wyrazu: L liter na końcu wiersza, R liter na początku następnego, od 2 do 5 (domyślnie `2/2`), np. `--hyphen-min 2/3`. Nie działa z `-s`. |
 | `-c` | Nie dodaje resetu CSS (książka zachowuje swój wygląd). |
 | `--skip-justify` | Zostawia wyrównanie tekstu takie jak w książce (zwykle tekst wyrównany do lewej jest justowany). |
 | `--left` | Wyrównuje do lewej tekst wyjustowany (wersja próbna). |
@@ -431,7 +477,13 @@ kolorów. Kolory wyłącza zmienna środowiskowa `NO_COLOR`.
 
 ### Dodatkowe narzędzia (nieobowiązkowe)
 * **EpubCheck** (`-p`) – oficjalny program do sprawdzania EPUB, wymaga Javy.
-  Jego plik zip (nierozpakowany) umieść w katalogu narzędzi.
+  Jego plik zip (nierozpakowany) umieść w katalogu narzędzi. Komunikaty już
+  przeanalizowane i uznane za nieszkodliwe (najczęściej błędy w pliku wydawcy,
+  które czytnikom nie przeszkadzają) są żółte zamiast czerwonych i mają pod
+  spodem krótkie wyjaśnienie (`= known: ...`), a podsumowanie książki mówi,
+  czy wszystkie jej komunikaty są znane. Lista jest w
+  [lib/resources/epubcheck_known.txt](lib/resources/epubcheck_known.txt) –
+  jeśli uważasz, że któreś wyjaśnienie jest błędne, zgłoś to (issue).
 * **kindlegen** (`-k`) – zamienia poprawione książki na MOBI dla starszych
   Kindle. Sam program umieść w katalogu narzędzi (jest też znajdowany, gdy jest
   zainstalowany w systemie).
